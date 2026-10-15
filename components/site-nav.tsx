@@ -18,9 +18,9 @@ export function SiteNav() {
   const { data: session } = useSession();
   const signOut = useSignOut();
   return (
-    <header className="border-b">
+    <header className="border-b border-border bg-card">
       {session && !session.isOwner && (
-        <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-950 dark:bg-amber-900/40 dark:text-amber-100">
+        <div className="border border-demo-border bg-demo-bg px-4 py-2 text-center text-[13px] text-demo-fg">
           <strong>Demo.</strong> The opportunities here are sample data, so try anything:
           add, edit, score, research. Changes reset every {session.demoResetMinutes} minutes.
           Form D leads are real SEC filings. This is a work in progress, with new features and

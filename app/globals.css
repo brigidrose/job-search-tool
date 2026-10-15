@@ -5,6 +5,20 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary-text: var(--secondary-text);
+  --shadow-card: var(--shadow-card);
+  --color-score-strong-bg: var(--score-strong-bg);
+  --color-score-strong-fg: var(--score-strong-fg);
+  --color-score-good-bg: var(--score-good-bg);
+  --color-score-good-fg: var(--score-good-fg);
+  --color-score-fair-bg: var(--score-fair-bg);
+  --color-score-fair-fg: var(--score-fair-fg);
+  --color-score-weak-bg: var(--score-weak-bg);
+  --color-score-weak-fg: var(--score-weak-fg);
+  --color-demo-bg: var(--demo-bg);
+  --color-demo-fg: var(--demo-fg);
+  --color-demo-border: var(--demo-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -49,14 +63,14 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
+  --background: #F6F7F9;
   --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
+  --card: #FFFFFF;
   --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
+  --popover: #FFFFFF;
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: #3B3B98;
+  --primary-foreground: #FFFFFF;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -64,8 +78,8 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: #E4E6EC;
+  --input: #D5D9E2;
   --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -81,6 +95,21 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* Design tokens */
+  --primary-hover: #2F2F7E;
+  --secondary-text: #1F2430;
+  --shadow-card: 0 1px 2px rgba(20, 24, 40, 0.06);
+  --score-strong-bg: #1E7A4C;
+  --score-strong-fg: #FFFFFF;
+  --score-good-bg: #2F6FB0;
+  --score-good-fg: #FFFFFF;
+  --score-fair-bg: #F2A516;
+  --score-fair-fg: #1F2430;
+  --score-weak-bg: #E5E7EB;
+  --score-weak-fg: #4B5563;
+  --demo-bg: #FFF8E6;
+  --demo-fg: #6B4E00;
+  --demo-border: #F5E3B0;
 }
 
 .dark {
@@ -123,6 +152,10 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* No gradients anywhere. */
+  * {
+    background-image: none !important;
   }
   html {
     @apply font-sans;

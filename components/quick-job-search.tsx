@@ -90,7 +90,7 @@ export function QuickJobSearch() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {categories.map(({ key, label }) => (
-            <div key={key} className="min-w-0 rounded-lg border p-4">
+            <div key={key} className="min-w-0 rounded-[12px] border border-border bg-card shadow-card p-4">
               <h3 className="text-sm font-medium">{label}</h3>
               <ul className="divide-y">
                 {dorks![key].map((dork) => (

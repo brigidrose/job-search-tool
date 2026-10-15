@@ -15,7 +15,7 @@ export function CollectorStatus() {
 
   const flagged = sources.filter((s) => s.flagged);
   return (
-    <details className="rounded-lg border p-3 text-sm" open={flagged.length > 0}>
+    <details className="rounded-[12px] border border-border bg-card shadow-card p-3 text-sm" open={flagged.length > 0}>
       <summary className="flex cursor-pointer flex-wrap items-center gap-2">
         <span className="font-medium">Sources</span>
         {flagged.length > 0 ? (

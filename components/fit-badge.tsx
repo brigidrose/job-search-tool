@@ -1,24 +1,31 @@
-import { StarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FIT_LABELS, type FitScore } from "@/lib/types";
 
 export const FIT_COLORS = {
-  hot: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200",
-  warm: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200",
-  cold: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+  strong: "bg-score-strong-bg text-score-strong-fg",
+  good: "bg-score-good-bg text-score-good-fg",
+  fair: "bg-score-fair-bg text-score-fair-fg",
+  weak: "bg-score-weak-bg text-score-weak-fg",
+} as const;
+
+/** The 6px left edge a table row gets in its score band's color. */
+export const FIT_ROW_EDGE = {
+  strong: "border-l-score-strong-bg",
+  good: "border-l-score-good-bg",
+  fair: "border-l-score-fair-bg",
+  weak: "border-l-score-weak-bg",
 } as const;
 
 export function FitBadge({ fit, className }: { fit: FitScore; className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
+        "inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium tabular-nums",
         FIT_COLORS[fit.badge],
         className,
       )}
       title={fit.reasoning.join("\n")}
     >
-      {fit.badge === "hot" && <StarIcon className="size-3 fill-current" aria-hidden />}
       {FIT_LABELS[fit.badge]} · {fit.score}
     </span>
   );

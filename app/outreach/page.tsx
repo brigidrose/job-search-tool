@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { toast } from "sonner";
 import { AddCompanyDialog } from "@/components/add-company-dialog";
-import { FitBadge } from "@/components/fit-badge";
+import { FIT_ROW_EDGE, FitBadge } from "@/components/fit-badge";
 import { formatDate, relativeDay } from "@/components/format";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,7 +57,7 @@ function Tracker() {
     );
   }
   return (
-    <div className="rounded-lg border">
+    <div className="overflow-hidden rounded-[12px] border border-border bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
@@ -73,7 +73,7 @@ function Tracker() {
         <TableBody>
           {rows.map((r) => (
             <TableRow key={r.id}>
-              <TableCell>
+              <TableCell className={`border-l-[6px] ${FIT_ROW_EDGE[r.badge]}`}>
                 <FitBadge fit={{ score: r.fitScore, badge: r.badge, reasoning: r.reasons }} />
               </TableCell>
               <TableCell className="font-medium">
@@ -111,7 +111,7 @@ function OutreachLog() {
     );
   }
   return (
-    <div className="rounded-lg border">
+    <div className="overflow-hidden rounded-[12px] border border-border bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
@@ -167,7 +167,7 @@ function OutreachLog() {
 
 export default function OutreachPage() {
   return (
-    <div className="grid gap-8 *:min-w-0">
+    <div className="grid gap-6 *:min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Outreach</h1>
         <div className="flex gap-2">

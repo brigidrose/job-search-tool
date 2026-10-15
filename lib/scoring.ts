@@ -42,10 +42,12 @@ export function matchingTitle(roleTitle: string, profileTitles: string[]) {
   });
 }
 
+/** Scores run 0–10: Strong 8–10, Good 6–7, Fair 4–5, Weak 0–3. */
 export function badgeFor(score: number): FitBadge {
-  if (score >= 8) return "hot";
-  if (score >= 5) return "warm";
-  return "cold";
+  if (score >= 8) return "strong";
+  if (score >= 6) return "good";
+  if (score >= 4) return "fair";
+  return "weak";
 }
 
 export function scoreLead(facts: LeadFacts, profile: SearchProfile): FitScore {

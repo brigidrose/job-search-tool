@@ -194,14 +194,15 @@ export type CollectorStatus = {
   flagged: boolean;
 };
 
-export type FitBadge = "hot" | "warm" | "cold";
+export type FitBadge = "strong" | "good" | "fair" | "weak";
 
 export type FitScore = { score: number; reasoning: string[]; badge: FitBadge };
 
 export const FIT_LABELS: Record<FitBadge, string> = {
-  hot: "Hot Fit",
-  warm: "Warm",
-  cold: "Cold",
+  strong: "Strong",
+  good: "Good",
+  fair: "Fair",
+  weak: "Weak",
 };
 
 export type NewsItem = {

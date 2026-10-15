@@ -9,7 +9,7 @@ export default function TodayPage() {
   const { data, isPending, error } = useToday();
 
   return (
-    <div className="grid gap-8 *:min-w-0">
+    <div className="grid gap-6 *:min-w-0">
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold">Today</h1>
         <p className="text-sm text-muted-foreground">
