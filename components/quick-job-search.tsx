@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { toast } from "sonner";
+import { copyText } from "@/components/copy";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -17,10 +17,7 @@ function DorkRow({ dork, pastWeekOnly }: { dork: string; pastWeekOnly: boolean }
         <Button
           variant="outline"
           size="sm"
-          onClick={async () => {
-            await navigator.clipboard.writeText(dork);
-            toast.success("Copied to clipboard");
-          }}
+          onClick={() => copyText(dork)}
         >
           Copy
         </Button>
@@ -72,7 +69,7 @@ export function QuickJobSearch() {
             />
             <Label htmlFor="pastWeekOnly">Past week only</Label>
           </div>
-          <Button variant="outline" nativeButton={false} render={<Link href="/settings" />}>
+          <Button variant="outline" nativeButton={false} render={<Link href="/settings/profile" />}>
             Settings
           </Button>
         </div>
@@ -85,7 +82,7 @@ export function QuickJobSearch() {
       ) : categories.length === 0 ? (
         <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
           Add at least one job title in{" "}
-          <Link href="/settings" className="underline underline-offset-4">
+          <Link href="/settings/profile" className="underline underline-offset-4">
             your search profile
           </Link>{" "}
           to generate searches.

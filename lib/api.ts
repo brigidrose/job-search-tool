@@ -4,14 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { GeneratedDorks } from "@/lib/dorks";
 import type { SearchProfile, SearchProfileInput } from "@/lib/search-profile";
 import type {
+  Channel,
+  CollectorStatus,
+  CompanyDetail,
   CompanyResearch,
-  FitScore,
-  FormDLead,
-  FormDScanResult,
-  NewOpportunity,
-  Opportunity,
+  ContactItem,
+  LeadRow,
+  NewCompany,
+  OutreachItem,
   Status,
   Template,
+  TrackerRow,
 } from "@/lib/types";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -24,109 +27,262 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-const OPPORTUNITIES_KEY = ["opportunities"];
+// Query keys. Mutations invalidate whole groups: a triage action, for
+// example, changes the feed, Today, the tracker, and the company page.
+const LEADS_KEY = ["leads"];
+const COMPANY_KEY = ["company"];
+const TRACKER_KEY = ["tracker"];
+const OUTREACH_KEY = ["outreach"];
+const TEMPLATES_KEY = ["templates"];
 
-export function useOpportunities() {
-  return useQuery({
-    queryKey: OPPORTUNITIES_KEY,
-    queryFn: () => request<Opportunity[]>("/api/opportunities"),
-  });
-}
-
-export function useOpportunity(id: string) {
-  return useQuery({
-    queryKey: [...OPPORTUNITIES_KEY, id],
-    queryFn: () => request<Opportunity>(`/api/opportunities/${id}`),
-  });
-}
-
-export function useFitScore(id: string) {
-  return useQuery({
-    queryKey: [...OPPORTUNITIES_KEY, id, "score"],
-    queryFn: () => request<FitScore>(`/api/opportunities/${id}/score`),
-  });
-}
-
-export function useUpdateOpportunity(id: string) {
+function useInvalidate() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (fields: { location?: string | null; newsQuery?: string | null }) =>
-      request<Opportunity>(`/api/opportunities/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(fields),
-      }),
-    // Prefix match also refreshes this opportunity's detail and score queries.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: OPPORTUNITIES_KEY }),
-  });
+  return (...keys: string[][]) =>
+    Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
-export function useResearchOpportunity(id: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      request<{ research: CompanyResearch; opportunity: Opportunity }>(
-        "/api/company/research",
-        { method: "POST", body: JSON.stringify({ opportunityId: id }) },
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: OPPORTUNITIES_KEY }),
-  });
-}
+const ALL_LEAD_DATA = [LEADS_KEY, COMPANY_KEY, TRACKER_KEY, OUTREACH_KEY];
 
-export function useTemplates() {
+// --- Leads -----------------------------------------------------------------
+
+export type FeedView = "new" | "snoozed" | "skipped";
+
+export function useSignals(view: FeedView) {
   return useQuery({
-    queryKey: ["templates"],
-    queryFn: () => request<Template[]>("/api/templates"),
+    queryKey: [...LEADS_KEY, "feed", view],
+    queryFn: () => request<{ leads: LeadRow[]; profileName: string }>(`/api/signals?view=${view}`),
   });
 }
 
-export function useCreateOpportunity() {
-  const queryClient = useQueryClient();
+export function useToday() {
+  return useQuery({
+    queryKey: [...LEADS_KEY, "today"],
+    queryFn: () =>
+      request<{ since: string; newLeads: LeadRow[]; trackedUpdates: LeadRow[] }>("/api/today"),
+  });
+}
+
+export type TriageInput =
+  | { action: "save" }
+  | { action: "skip"; reason?: string }
+  | { action: "snooze"; days: number }
+  | { action: "restore" };
+
+export function useTriage() {
+  const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: NewOpportunity) =>
-      request<Opportunity>("/api/opportunities", {
+    mutationFn: ({ companyId, ...input }: TriageInput & { companyId: string }) =>
+      request<{ ok: true }>(`/api/companies/${companyId}/triage`, {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: OPPORTUNITIES_KEY }),
+    onSuccess: () => invalidate(...ALL_LEAD_DATA),
   });
 }
 
-export function useUpdateStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, status }: { id: string; status: Status }) =>
-      request<Opportunity>(`/api/opportunities/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      }),
-    // Update the row immediately; roll back if the server rejects it.
-    onMutate: async ({ id, status }) => {
-      await queryClient.cancelQueries({ queryKey: OPPORTUNITIES_KEY });
-      const previous = queryClient.getQueryData<Opportunity[]>(OPPORTUNITIES_KEY);
-      queryClient.setQueryData<Opportunity[]>(OPPORTUNITIES_KEY, (old) =>
-        old?.map((o) => (o.id === id ? { ...o, status } : o)),
-      );
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      queryClient.setQueryData(OPPORTUNITIES_KEY, context?.previous);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: OPPORTUNITIES_KEY }),
-  });
-}
+// --- Companies ---------------------------------------------------------------
 
-const FORM_D_KEY = ["form-d"];
-
-/** All leads, or with `matchingProfile` only those that fit the search profile. */
-export function useFormDLeads(matchingProfile = false) {
+export function useCompany(id: string) {
   return useQuery({
-    queryKey: [...FORM_D_KEY, matchingProfile ? "matching" : "all"],
-    queryFn: () =>
-      request<{ leads: FormDLead[]; total: number; lastScannedAt: string | null }>(
-        matchingProfile ? "/api/form-d?profileId=default" : "/api/form-d",
-      ),
+    queryKey: [...COMPANY_KEY, id],
+    queryFn: () => request<CompanyDetail>(`/api/companies/${id}`),
+    enabled: !!id,
   });
 }
+
+export function useAddCompany() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: NewCompany) =>
+      request<{ id: string }>("/api/companies", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: () => invalidate(...ALL_LEAD_DATA),
+  });
+}
+
+export type CompanyPatch = {
+  domain?: string | null;
+  remote?: boolean;
+  city?: string | null;
+  state?: string | null;
+  stage?: string | null;
+  newsQuery?: string | null;
+  boardProvider?: string | null;
+  boardSlug?: string | null;
+  boardConfirmed?: boolean;
+};
+
+export function useUpdateCompany(id: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (patch: CompanyPatch) =>
+      request<{ ok: true }>(`/api/companies/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+    onSuccess: () => invalidate(...ALL_LEAD_DATA),
+  });
+}
+
+export function useCheckBoard(id: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () =>
+      request<{ found: boolean; openRoles?: number; newSignals?: number }>(
+        `/api/companies/${id}/board`,
+        { method: "POST" },
+      ),
+    onSuccess: () => invalidate(...ALL_LEAD_DATA),
+  });
+}
+
+export function useResearchCompany(id: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () =>
+      request<{ research: CompanyResearch }>(`/api/companies/${id}/research`, { method: "POST" }),
+    onSuccess: () => invalidate(COMPANY_KEY),
+  });
+}
+
+// --- Contacts ----------------------------------------------------------------
+
+export type ContactInput = {
+  name?: string;
+  title?: string | null;
+  email?: string | null;
+  linkedinUrl?: string | null;
+};
+
+export function useAddContact(companyId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: ContactInput) =>
+      request<ContactItem>(`/api/companies/${companyId}/contacts`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidate(COMPANY_KEY, LEADS_KEY),
+  });
+}
+
+export function useUpdateContact() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...input }: ContactInput & { id: string }) =>
+      request<ContactItem>(`/api/contacts/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+    onSuccess: () => invalidate(COMPANY_KEY),
+  });
+}
+
+export function useDeleteContact() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => request<{ ok: true }>(`/api/contacts/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidate(COMPANY_KEY, LEADS_KEY),
+  });
+}
+
+// --- Tracker and outreach ----------------------------------------------------
+
+export function useTracker() {
+  return useQuery({ queryKey: TRACKER_KEY, queryFn: () => request<TrackerRow[]>("/api/opportunities") });
+}
+
+export function useUpdateOpportunity() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: { id: string; status?: Status; roleTitle?: string | null; jobUrl?: string | null; notes?: string | null }) =>
+      request<{ ok: true }>(`/api/opportunities/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+    onSuccess: () => invalidate(TRACKER_KEY, COMPANY_KEY),
+  });
+}
+
+export function useOutreach() {
+  return useQuery({ queryKey: OUTREACH_KEY, queryFn: () => request<OutreachItem[]>("/api/outreach") });
+}
+
+export type LogOutreachInput = {
+  companyId: string;
+  contactId?: string | null;
+  templateId?: string | null;
+  channel: Channel;
+  followUpDays?: number;
+  note?: string;
+};
+
+export function useLogOutreach() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: LogOutreachInput) =>
+      request<OutreachItem>("/api/outreach", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: () => invalidate(...ALL_LEAD_DATA),
+  });
+}
+
+export function useUpdateOutreach() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: { id: string; responded?: boolean; nextFollowUpAt?: string | null; note?: string | null }) =>
+      request<{ ok: true }>(`/api/outreach/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+    onSuccess: () => invalidate(OUTREACH_KEY, TRACKER_KEY, COMPANY_KEY),
+  });
+}
+
+export function useDeleteOutreach() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => request<{ ok: true }>(`/api/outreach/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidate(OUTREACH_KEY, TRACKER_KEY, COMPANY_KEY),
+  });
+}
+
+// --- Templates -----------------------------------------------------------------
+
+export function useTemplates() {
+  return useQuery({ queryKey: TEMPLATES_KEY, queryFn: () => request<Template[]>("/api/templates") });
+}
+
+export type TemplateInput = { name: string; category: string; subject: string | null; body: string };
+
+export function useSaveTemplate() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...input }: TemplateInput & { id?: string }) =>
+      request<Template>(id ? `/api/templates/${id}` : "/api/templates", {
+        method: id ? "PATCH" : "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidate(TEMPLATES_KEY),
+  });
+}
+
+export function useDeleteTemplate() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => request<{ ok: true }>(`/api/templates/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidate(TEMPLATES_KEY, OUTREACH_KEY),
+  });
+}
+
+// --- Collectors ---------------------------------------------------------------
+
+export function useCollectorStatus() {
+  return useQuery({
+    queryKey: ["collectors"],
+    queryFn: () => request<CollectorStatus[]>("/api/collectors"),
+  });
+}
+
+export function useRunCollectors() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () =>
+      request<{
+        formd: { leadsAdded: number; errors: string[] };
+        boards: { companiesChecked: number; newSignals: number; errors: number; unfinished: number };
+      }>("/api/collectors", { method: "POST" }),
+    onSettled: () => invalidate(...ALL_LEAD_DATA, ["collectors"]),
+  });
+}
+
+// --- Search profile -------------------------------------------------------------
 
 const PROFILE_KEY = ["search-profile"];
 
@@ -152,50 +308,11 @@ export function useSaveSearchProfile() {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    // The profile drives the generated searches, Form D matches, and fit scores.
+    // The profile drives the generated searches and how unsaved leads score.
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
-      queryClient.invalidateQueries({ queryKey: FORM_D_KEY });
-      queryClient.invalidateQueries({ queryKey: OPPORTUNITIES_KEY });
-    },
-  });
-}
-
-export function useScanFormD() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (days: number) =>
-      request<FormDScanResult>("/api/form-d/scan", {
-        method: "POST",
-        body: JSON.stringify({ days }),
-      }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: FORM_D_KEY }),
-  });
-}
-
-export function useSetRemoteFriendly() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, remoteFriendly }: { id: string; remoteFriendly: boolean }) =>
-      request<FormDLead>(`/api/form-d/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ remoteFriendly }),
-      }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: FORM_D_KEY }),
-  });
-}
-
-export function useAddFormDLead() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      request<{ opportunity: Opportunity; alreadyTracked: boolean }>(
-        `/api/form-d/${id}/add`,
-        { method: "POST" },
-      ),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: FORM_D_KEY });
-      queryClient.invalidateQueries({ queryKey: OPPORTUNITIES_KEY });
+      queryClient.invalidateQueries({ queryKey: LEADS_KEY });
+      queryClient.invalidateQueries({ queryKey: COMPANY_KEY });
     },
   });
 }

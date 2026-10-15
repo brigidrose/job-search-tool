@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useResearchOpportunity, useUpdateOpportunity } from "@/lib/api";
-import type { CompanyResearch as Research, Opportunity } from "@/lib/types";
+import { useResearchCompany, useUpdateCompany } from "@/lib/api";
+import type { CompanyResearch as Research } from "@/lib/types";
 
 const SOURCE_LABELS = {
   form_d: "SEC Form D",
@@ -141,13 +141,24 @@ function ResearchDetails({ research }: { research: Research }) {
   );
 }
 
-export function CompanyResearch({ opportunity }: { opportunity: Opportunity }) {
-  const fetchResearch = useResearchOpportunity(opportunity.id);
-  const update = useUpdateOpportunity(opportunity.id);
-  const research = opportunity.research;
-  const q = encodeURIComponent(opportunity.companyName);
+export function CompanyResearch({
+  companyId,
+  companyName,
+  research,
+  researchFetchedAt,
+  newsQuery,
+}: {
+  companyId: string;
+  companyName: string;
+  research: Research | null;
+  researchFetchedAt: string | null;
+  newsQuery: string | null;
+}) {
+  const fetchResearch = useResearchCompany(companyId);
+  const update = useUpdateCompany(companyId);
+  const q = encodeURIComponent(companyName);
 
-  // Auto-fetch the first time an opportunity is viewed; cached afterwards.
+  // Auto-fetch the first time a company page is viewed; cached afterwards.
   const { mutate } = fetchResearch;
   const requested = useRef(false);
   useEffect(() => {
@@ -176,9 +187,9 @@ export function CompanyResearch({ opportunity }: { opportunity: Opportunity }) {
       <CardHeader className="flex flex-row items-center justify-between gap-4">
         <div>
           <CardTitle>Company Research</CardTitle>
-          {opportunity.researchFetchedAt && (
+          {researchFetchedAt && (
             <p className="text-xs text-muted-foreground">
-              Fetched {formatDate(opportunity.researchFetchedAt)} from public sources. Verify
+              Fetched {formatDate(researchFetchedAt)} from public sources. Verify
               before using it in outreach.
             </p>
           )}
@@ -226,9 +237,9 @@ export function CompanyResearch({ opportunity }: { opportunity: Opportunity }) {
             <Input
               id="newsQuery"
               name="newsQuery"
-              key={opportunity.newsQuery ?? ""}
-              defaultValue={opportunity.newsQuery ?? ""}
-              placeholder={`"${opportunity.companyName}" ...`}
+              key={newsQuery ?? ""}
+              defaultValue={newsQuery ?? ""}
+              placeholder={`"${companyName}" ...`}
             />
             <Button type="submit" variant="outline" disabled={busy}>
               {busy ? "Searching..." : "Search"}

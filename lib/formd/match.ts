@@ -1,25 +1,15 @@
 import { GEOGRAPHY_PRESETS, type SearchProfile } from "@/lib/search-profile";
 
-// Scores a Form D lead against the user's search profile. Form D has no round
-// name, no remote flag, and only a coarse industry group, so stage and industry
-// are estimates and are labeled that way.
+// Location, stage, and industry matching against the search profile, shared by
+// every lead source. Form D has no round name and only a coarse industry
+// group, so stage and industry are estimates and are labeled that way.
 
 export type MatchableLead = {
   companyName: string;
   city: string | null;
   state: string | null;
   industry: string | null;
-  totalOfferingAmount: number | null;
-  totalAmountSold: number | null;
   remoteFriendly: boolean;
-};
-
-export type LeadMatch = {
-  stage: string | null;
-  location: string | null;
-  matchScore: number;
-  reasonsForMatch: string[];
-  matchesProfile: boolean;
 };
 
 const STATE_NAMES: Record<string, string> = {
@@ -45,6 +35,12 @@ function isCanada(state: string | null) {
   return !!state && /^(A\d|B0|Z4)$/.test(state);
 }
 
+/** "AUSTIN, TX", "CALGARY, Canada", or "Non-US" for other EDGAR country codes. */
+export function formatLocation(city: string | null, state: string | null) {
+  const region = isUsState(state) ? state : isCanada(state) ? "Canada" : state ? "Non-US" : null;
+  return [city, region].filter(Boolean).join(", ") || null;
+}
+
 /**
  * Splits free text like "Charlotte, NC", "Georgia", or "TX" into the city and
  * state code the geography matcher works with.
@@ -66,12 +62,28 @@ export function parseLocation(text: string | null): { city: string | null; state
   return { city: location, state: null };
 }
 
-/** Stages a raise of this size could plausibly be. First entry is the label. */
-export function stagesForAmount(amount: number | null): string[] {
-  if (amount === null) return [];
-  if (amount < 5_000_000) return ["Seed"];
-  if (amount < 20_000_000) return ["Series A"];
-  return ["Series B", "Series C", "Growth"];
+/**
+ * Form D filings don't name the round, so stage is estimated from the raise.
+ * Keep in sync with stage_for_amount in the scoutreach_phase1 migration.
+ */
+export function stageLabelForAmount(amount: number | null): string | null {
+  if (amount === null) return null;
+  if (amount < 5_000_000) return "Seed";
+  if (amount < 20_000_000) return "Series A";
+  return "Series B+";
+}
+
+/** Profile stage options a stage label could mean ("Series B+" spans several). */
+export function stageCandidates(label: string | null): string[] {
+  if (!label) return [];
+  const series = label.match(/\bseries[\s-]?([a-h])\b/i)?.[1]?.toUpperCase();
+  if (label.trim().toLowerCase() === "series b+") return ["Series B", "Series C", "Growth"];
+  if (series) return series <= "C" ? [`Series ${series}`] : ["Late Stage", "Growth"];
+  if (/\b(pre-)?seed\b/i.test(label)) return ["Seed"];
+  if (/\bgrowth\b/i.test(label)) return ["Growth"];
+  if (/\blate\b/i.test(label)) return ["Late Stage"];
+  if (/\b(public|ipo)\b/i.test(label)) return ["Public"];
+  return [];
 }
 
 function wholeWords(haystack: string, needle: string) {
@@ -163,50 +175,4 @@ export function industryMatch(
     }
   }
   return null;
-}
-
-export function matchLead(lead: MatchableLead, profile: SearchProfile): LeadMatch {
-  const amount = lead.totalOfferingAmount ?? lead.totalAmountSold;
-  const stages = stagesForAmount(amount);
-  const stageLabel = stages.length ? `${stages[0]}${stages.length > 1 ? "+" : ""} (est.)` : null;
-
-  const reasonsForMatch: string[] = [];
-  let score = 4;
-
-  // Each dimension: +2 for a match, +1 when the profile doesn't restrict it.
-  const wantedStage = stages.find((s) => profile.companyStages.includes(s));
-  const stageOk = profile.companyStages.length === 0 || !!wantedStage;
-  if (wantedStage) {
-    score += 2;
-    reasonsForMatch.push(`${wantedStage} match (estimated from raise size)`);
-  } else if (stageOk) score += 1;
-
-  const geography = geographyMatch(lead, profile);
-  const geographyOk = profile.geographies.length === 0 || !!geography;
-  if (geography) {
-    score += 2;
-    reasonsForMatch.push(geography);
-  } else if (geographyOk) score += 1;
-
-  // Industry is best-effort, so it raises the score but never excludes a lead.
-  const industry = industryMatch(lead, profile);
-  if (industry) {
-    score += 2;
-    reasonsForMatch.push(industry);
-  } else if (profile.industries.length === 0) score += 1;
-
-  const state = isUsState(lead.state)
-    ? lead.state
-    : isCanada(lead.state)
-      ? "Canada"
-      : lead.state
-        ? "Non-US"
-        : null;
-  return {
-    stage: stageLabel,
-    location: [lead.city, state].filter(Boolean).join(", ") || null,
-    matchScore: score,
-    reasonsForMatch,
-    matchesProfile: stageOk && geographyOk,
-  };
 }

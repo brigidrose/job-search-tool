@@ -1,37 +1,28 @@
-import {
-  geographyMatch,
-  industryMatch,
-  parseLocation,
-  stagesForAmount,
-} from "@/lib/formd/match";
+import { geographyMatch, industryMatch, stageCandidates } from "@/lib/formd/match";
 import type { SearchProfile } from "@/lib/search-profile";
-import type { CompanyResearch, FitBadge, FitScore } from "@/lib/types";
+import type { FitBadge, FitScore } from "@/lib/types";
 
-// Scores an opportunity 1-10 against the user's search profile. Pure, so the
-// list, the detail page, and the score endpoint all agree.
+// Scores a lead 0-10 against the search profile from title match, stage fit,
+// and location (including remote). Pure and client-safe. Every factor adds a
+// reason, including misses, so each score explains itself. Scores sort leads;
+// they never hide one.
 
-export type ScoringInput = {
+export type LeadFacts = {
   companyName: string;
-  roleTitle: string;
-  source: string | null;
-  location: string | null;
-  notes: string | null;
-  research: CompanyResearch | null;
-  formDLead: {
-    city: string | null;
-    state: string | null;
-    industry: string | null;
-    totalOfferingAmount: number | null;
-    totalAmountSold: number | null;
-    remoteFriendly: boolean;
-  } | null;
+  // Open roles at the company, or the role being pursued.
+  roleTitles: string[];
+  // e.g. "Series A"; estimated stages come from the raise size.
+  stage: string | null;
+  stageIsEstimate: boolean;
+  city: string | null;
+  state: string | null;
+  remote: boolean;
+  industry: string | null;
 };
 
-const BASE_SCORE = 5;
-const MAX_SCORE = 10;
+const POINTS = { title: 4, stage: 2, location: 4 } as const;
 
-/** Lower-cases and spells out the common abbreviations so "Sr. PM" and
- *  "Senior Product Manager" compare equal. */
+/** Lower-cases and spells out abbreviations so "Sr. PM" matches "Senior Product Manager". */
 function normalizeTitle(title: string) {
   return title
     .toLowerCase()
@@ -42,24 +33,13 @@ function normalizeTitle(title: string) {
     .trim();
 }
 
-/** The first profile job title that appears in the role, if any. */
-function matchingTitle(roleTitle: string, jobTitles: string[]) {
+/** The first profile title that appears, as whole words, in the role title. */
+export function matchingTitle(roleTitle: string, profileTitles: string[]) {
   const role = ` ${normalizeTitle(roleTitle)} `;
-  return jobTitles.find((title) => {
+  return profileTitles.find((title) => {
     const wanted = normalizeTitle(title);
     return wanted !== "" && role.includes(` ${wanted} `);
   });
-}
-
-/** A round named in research or notes, mapped onto the profile's stage options. */
-function namedStages(input: ScoringInput): string[] {
-  // research.stage.label can be a size-based estimate, so only the round counts.
-  const text = [input.research?.funding?.round, input.notes].filter(Boolean).join(" ");
-  const series = text.match(/\bseries[\s-]([a-h])\b/i)?.[1].toUpperCase();
-  if (series) return series <= "C" ? [`Series ${series}`] : ["Late Stage", "Growth"];
-  if (/\b(pre-)?seed\b/i.test(text)) return ["Seed"];
-  if (/\b(ipo|publicly traded|public company)\b/i.test(text)) return ["Public"];
-  return [];
 }
 
 export function badgeFor(score: number): FitBadge {
@@ -68,54 +48,60 @@ export function badgeFor(score: number): FitBadge {
   return "cold";
 }
 
-export function scoreOpportunity(input: ScoringInput, profile: SearchProfile): FitScore {
-  let score = BASE_SCORE;
-  const reasoning: string[] = [];
+export function scoreLead(facts: LeadFacts, profile: SearchProfile): FitScore {
+  let score = 0;
+  const reasons: string[] = [];
   const add = (points: number, reason: string) => {
     score += points;
-    reasoning.push(`${reason} (+${points})`);
+    reasons.push(`${reason} (+${points})`);
   };
 
-  const title = matchingTitle(input.roleTitle, profile.jobTitles);
-  if (title) add(2, `Role matches your target title "${title}"`);
-
-  if (input.source === "form_d" || input.formDLead) {
-    add(1, "Funded startup (recent Form D filing)");
+  // Title
+  if (profile.jobTitles.length === 0) {
+    add(POINTS.title, "Any title: your profile doesn't limit titles");
+  } else {
+    const hit = facts.roleTitles
+      .map((role) => ({ role, title: matchingTitle(role, profile.jobTitles) }))
+      .find((m) => m.title);
+    if (hit) add(POINTS.title, `Role matches "${hit.title}": ${hit.role.trim()}`);
+    else if (facts.roleTitles.length > 0) {
+      add(0, `None of the ${facts.roleTitles.length} known roles match your titles`);
+    } else add(0, "No open roles found yet");
   }
 
-  // Location: what the user typed wins; otherwise the linked filing's address.
-  const typed = parseLocation(input.location);
+  // Stage
+  const estimate = facts.stageIsEstimate ? " (estimated from raise size)" : "";
+  if (profile.companyStages.length === 0) {
+    add(POINTS.stage, "Any stage: your profile doesn't limit stage");
+  } else if (!facts.stage) {
+    add(0, "Stage unknown");
+  } else {
+    const wanted = stageCandidates(facts.stage).find((s) => profile.companyStages.includes(s));
+    if (wanted) add(POINTS.stage, `${wanted}${estimate} is a stage you target`);
+    else add(0, `${facts.stage}${estimate} isn't a stage you target`);
+  }
+
+  // Location, with remote counting as a match when the profile is open to it
+  const place = [facts.city, facts.state].filter(Boolean).join(", ");
   const geography = geographyMatch(
     {
-      city: typed.city ?? (typed.state ? null : (input.formDLead?.city ?? null)),
-      state: typed.state ?? (typed.city ? null : (input.formDLead?.state ?? null)),
-      remoteFriendly:
-        !!input.formDLead?.remoteFriendly ||
-        /\bremote\b/i.test(`${input.location ?? ""} ${input.roleTitle}`),
+      city: facts.city,
+      state: facts.state,
+      remoteFriendly: facts.remote,
     },
     profile,
   );
-  if (geography) add(1, geography);
+  if (geography) add(POINTS.location, geography);
+  else if (profile.geographies.length === 0 && (!facts.remote || profile.allowRemote)) {
+    add(POINTS.location, "Any location: your profile doesn't limit location");
+  } else if (facts.remote && !profile.allowRemote) {
+    add(0, "Remote, and your profile isn't open to remote");
+  } else if (place) add(0, `${place} isn't one of your locations`);
+  else add(0, "Location unknown");
 
-  // Stage: a round named in research or notes; else the Form D size estimate.
-  const named = namedStages(input);
-  const estimated = input.formDLead
-    ? stagesForAmount(input.formDLead.totalOfferingAmount ?? input.formDLead.totalAmountSold)
-    : [];
-  const namedHit = named.find((s) => profile.companyStages.includes(s));
-  const estimatedHit =
-    named.length === 0 ? estimated.find((s) => profile.companyStages.includes(s)) : undefined;
-  if (namedHit) add(1, `${namedHit} is a stage you're targeting`);
-  else if (estimatedHit) add(1, `${estimatedHit} is a stage you're targeting (estimated from raise size)`);
+  // Industry is best-effort, so it explains but doesn't score.
+  const industry = industryMatch({ companyName: facts.companyName, industry: facts.industry }, profile);
+  if (industry) reasons.push(`${industry} (no effect on score)`);
 
-  const industry = industryMatch(
-    { companyName: input.companyName, industry: input.formDLead?.industry ?? null },
-    profile,
-  );
-  if (industry) add(1, industry);
-
-  if (reasoning.length === 0) reasoning.push("Nothing here matches your search profile yet");
-
-  score = Math.min(MAX_SCORE, score);
-  return { score, reasoning, badge: badgeFor(score) };
+  return { score, reasoning: reasons, badge: badgeFor(score) };
 }

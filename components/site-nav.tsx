@@ -6,10 +6,11 @@ import { useSession, useSignOut } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/", label: "Opportunities" },
-  { href: "/form-d", label: "Form D Leads" },
+  { href: "/today", label: "Today" },
+  { href: "/signals", label: "Signals" },
+  { href: "/outreach", label: "Outreach" },
   { href: "/templates", label: "Templates" },
-  { href: "/settings", label: "Search Profile" },
+  { href: "/settings/profile", label: "Search profile" },
 ];
 
 export function SiteNav() {
@@ -27,14 +28,14 @@ export function SiteNav() {
         </div>
       )}
       <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-        <span className="font-semibold">Job Search</span>
+        <Link href="/today" className="font-semibold">ScoutReach</Link>
         {LINKS.map((link) => (
           <Link
             key={link.href}
             href={link.href}
             className={cn(
               "text-sm text-muted-foreground hover:text-foreground",
-              pathname === link.href && "font-medium text-foreground",
+              pathname.startsWith(link.href) && "font-medium text-foreground",
             )}
           >
             {link.label}

@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Job Search Tracker",
-  description: "Track opportunities, outreach, and templates for the job search.",
+  title: "ScoutReach",
+  description: "Find companies likely to hire soon, reach the right person, and track outreach.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

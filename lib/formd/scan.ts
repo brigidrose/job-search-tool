@@ -7,7 +7,8 @@ import {
   type IndexEntry,
 } from "./edgar";
 import { guessDomain, suggestedEmails } from "./contacts";
-import { SOUTHEAST_STATES, looksLikeFundName, rejectFiling } from "./filters";
+import { looksLikeFundName, rejectFiling } from "./filters";
+import { linkFormDLead } from "@/lib/companies";
 
 export type ScanResult = {
   daysScanned: string[];
@@ -104,7 +105,7 @@ export async function scanFormD({ days = 7, log = console.log } = {}): Promise<S
           return;
         }
         const domain = await guessDomain(filing.companyName);
-        await prisma.formDLead.create({
+        const lead = await prisma.formDLead.create({
           data: {
             cik: filing.cik,
             accessionNumber: filing.accessionNumber,
@@ -124,9 +125,10 @@ export async function scanFormD({ days = 7, log = console.log } = {}): Promise<S
             principals: filing.principals,
             guessedDomain: domain,
             suggestedEmails: suggestedEmails(domain),
-            isSoutheast: filing.state !== null && SOUTHEAST_STATES.has(filing.state),
           },
         });
+        // Fold the filing into the company model (company, signal, contacts).
+        await linkFormDLead(prisma, lead);
         added++;
       } catch (err) {
         // A company that files twice in one day hits the unique CIK constraint.

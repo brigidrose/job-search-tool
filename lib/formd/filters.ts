@@ -4,10 +4,6 @@ export const MIN_RAISE = 3_000_000;
 export const MAX_RAISE = 50_000_000;
 export const FIRST_SALE_WINDOW_DAYS = 30;
 
-export const SOUTHEAST_STATES = new Set([
-  "AL", "AR", "FL", "GA", "KY", "LA", "MS", "NC", "SC", "TN", "VA", "WV",
-]);
-
 // Industry groups dominated by investment vehicles and single-property/project
 // entities rather than operating companies that hire.
 const FUND_INDUSTRIES = new Set([

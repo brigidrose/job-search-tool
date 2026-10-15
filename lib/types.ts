@@ -1,12 +1,12 @@
 // Client-safe shapes and constants shared by the API routes and the UI.
 // Kept separate from the generated Prisma client so client components
-// never pull in database code.
+// never pull in database code. Dates arrive over JSON as ISO strings.
 
 export const STATUSES = [
   "found",
   "applied",
   "outreach_sent",
-  "response_received",
+  "response",
   "interview",
   "offer",
   "rejected",
@@ -19,65 +19,180 @@ export const STATUS_LABELS: Record<Status, string> = {
   found: "Found",
   applied: "Applied",
   outreach_sent: "Outreach sent",
-  response_received: "Response received",
+  response: "Response received",
   interview: "Interview",
   offer: "Offer",
   rejected: "Rejected",
   no_response: "No response",
 };
 
-// Statuses that mean outreach has gone out (no_response = sent, never answered).
-export const OUTREACH_SENT_STATUSES: Status[] = [
-  "outreach_sent",
-  "response_received",
-  "interview",
-  "offer",
-  "no_response",
-];
-
 export function isStatus(value: unknown): value is Status {
   return typeof value === "string" && (STATUSES as readonly string[]).includes(value);
 }
 
-// Dates arrive over JSON as ISO strings.
-export type Opportunity = {
+export type SignalType = "formd" | "board_posting" | "funding" | "leadership";
+
+export const SIGNAL_LABELS: Record<SignalType, string> = {
+  formd: "Recently funded",
+  board_posting: "New role",
+  funding: "Funding news",
+  leadership: "Leadership hire",
+};
+
+export type EmailStatus = "verified" | "guessed" | "none";
+
+export const CHANNELS = ["email", "linkedin", "other"] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+export type SignalItem = {
   id: string;
-  companyName: string;
-  roleTitle: string;
-  jobUrl: string | null;
-  contactName: string | null;
-  contactEmail: string | null;
-  source: string | null;
+  type: SignalType;
+  title: string;
+  sourceUrl: string;
+  sourceDate: string | null;
+  foundAt: string;
+  details: {
+    location?: string | null;
+    remote?: boolean;
+    salary?: string | null;
+    provider?: string;
+    totalOfferingAmount?: number | null;
+    totalAmountSold?: number | null;
+    dateOfFirstSale?: string | null;
+  } | null;
+};
+
+export type CompanySummary = {
+  id: string;
+  name: string;
+  city: string | null;
+  state: string | null;
   location: string | null;
-  dateFound: string;
-  dateApplied: string | null;
+  remote: boolean;
+  stage: string | null;
+  stageIsEstimate: boolean;
+  domain: string | null;
+  mailDomainOk: boolean | null;
+  industry: string | null;
+  openRoles: number | null;
+  boardProvider: string | null;
+  boardSlug: string | null;
+  boardUrl: string | null;
+  boardConfirmed: boolean;
+  boardCheckedAt: string | null;
+};
+
+export type TriageState = "new" | "saved" | "skipped" | "snoozed";
+
+export type LeadRow = {
+  company: CompanySummary;
+  signals: SignalItem[];
+  labels: string[];
+  fit: FitScore;
+  triage: { state: TriageState; skippedReason: string | null; snoozedUntil: string | null };
+  contactCount: number;
+  // Newest signal's found date; "new" means found since the last Today visit.
+  latestFoundAt: string;
+  isNew: boolean;
+};
+
+export type ContactItem = {
+  id: string;
+  name: string;
+  title: string | null;
+  email: string | null;
+  emailStatus: EmailStatus;
+  reason: string | null;
+  source: string;
+  linkedinUrl: string | null;
+};
+
+// What a saved lead looked like when it was saved; later profile changes
+// don't rewrite it.
+export type LeadSnapshot = {
+  title: string | null;
+  locationType: "remote" | "onsite" | "unknown";
+  location: string | null;
+  stage: string | null;
+  companySize: string | null;
+  salary: string | null;
+  reasons: string[];
+};
+
+export type TrackerRow = {
+  id: string;
+  company: CompanySummary;
+  roleTitle: string | null;
+  jobUrl: string | null;
   status: Status;
+  fitScore: number;
+  badge: FitBadge;
+  reasons: string[];
+  profileName: string | null;
+  snapshot: LeadSnapshot | null;
+  source: string | null;
   notes: string | null;
-  createdAt: string;
-  updatedAt: string;
+  savedAt: string | null;
+  dateApplied: string | null;
+  outreachCount: number;
+  lastOutreachAt: string | null;
+  nextFollowUpAt: string | null;
+};
+
+export type OutreachItem = {
+  id: string;
+  opportunityId: string;
+  company: { id: string; name: string };
+  roleTitle: string | null;
+  contact: { id: string; name: string; email: string | null } | null;
+  channel: string;
+  template: { id: string; name: string } | null;
+  sentAt: string;
+  responseAt: string | null;
+  nextFollowUpAt: string | null;
+  note: string | null;
+};
+
+export type CompanyDetail = {
+  lead: LeadRow;
+  contacts: ContactItem[];
+  tracker: TrackerRow | null;
+  outreach: OutreachItem[];
+  principals: { name: string; relationships: string[] }[];
+  phone: string | null;
   newsQuery: string | null;
   research: CompanyResearch | null;
   researchFetchedAt: string | null;
-  formDLead: LinkedFormDLead | null;
-  fit: FitScore;
 };
 
-// The Form D fields that matter once a lead has become an opportunity.
-export type LinkedFormDLead = Pick<
-  FormDLead,
-  | "cik"
-  | "accessionNumber"
-  | "city"
-  | "state"
-  | "industry"
-  | "totalOfferingAmount"
-  | "totalAmountSold"
-  | "dateOfFirstSale"
-  | "dateFiled"
-  | "guessedDomain"
-  | "isSoutheast"
-  | "remoteFriendly"
->;
+export type Template = {
+  id: string;
+  name: string;
+  category: string;
+  subject: string | null;
+  body: string;
+};
+
+export type NewCompany = {
+  name: string;
+  domain?: string;
+  roleTitle?: string;
+  jobUrl?: string;
+  location?: string;
+  contactName?: string;
+  contactEmail?: string;
+  notes?: string;
+};
+
+export type CollectorStatus = {
+  key: string;
+  label: string;
+  lastRunAt: string | null;
+  lastOkAt: string | null;
+  lastError: string | null;
+  failingRuns: number;
+  flagged: boolean;
+};
 
 export type FitBadge = "hot" | "warm" | "cold";
 
@@ -122,59 +237,3 @@ export type CompanyResearch = {
   fetchedAt: string;
 };
 
-export type NewOpportunity = {
-  companyName: string;
-  roleTitle: string;
-  jobUrl?: string;
-  contactName?: string;
-  contactEmail?: string;
-  source?: string;
-  location?: string;
-  notes?: string;
-};
-
-export type Template = {
-  id: string;
-  title: string;
-  category: string;
-  body: string;
-};
-
-export type Principal = { name: string; relationships: string[] };
-
-export type FormDLead = {
-  id: string;
-  cik: string;
-  accessionNumber: string;
-  companyName: string;
-  city: string | null;
-  state: string | null;
-  phone: string | null;
-  industry: string | null;
-  entityType: string | null;
-  totalOfferingAmount: number | null;
-  totalAmountSold: number | null;
-  dateOfFirstSale: string | null;
-  dateFiled: string;
-  principals: Principal[];
-  guessedDomain: string | null;
-  suggestedEmails: string[];
-  isSoutheast: boolean;
-  remoteFriendly: boolean;
-  opportunityId: string | null;
-  createdAt: string;
-  // How the lead compares to the search profile (see lib/formd/match.ts).
-  stage: string | null;
-  location: string | null;
-  matchScore: number;
-  reasonsForMatch: string[];
-  matchesProfile: boolean;
-};
-
-export type FormDScanResult = {
-  daysScanned: string[];
-  filingsSeen: number;
-  leadsAdded: number;
-  skipped: Record<string, number>;
-  errors: string[];
-};

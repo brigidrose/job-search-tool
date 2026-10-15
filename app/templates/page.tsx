@@ -1,196 +1,203 @@
 "use client";
 
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useCompany, useDeleteTemplate, useSaveTemplate, useTemplates, useTracker } from "@/lib/api";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useOpportunities, useResearchOpportunity, useTemplates } from "@/lib/api";
-import { researchContext } from "@/lib/research-context";
-import type { Opportunity } from "@/lib/types";
+  fillTemplate,
+  firstName,
+  primarySignal,
+  signalPhrase,
+  TOKEN_HELP,
+  TOKENS,
+  type TemplateFields,
+} from "@/lib/template-fields";
 import { cn } from "@/lib/utils";
+import type { Template } from "@/lib/types";
 
-const PLACEHOLDERS = ["Company", "Contact Name", "Role", "Specific Detail"] as const;
-type Placeholder = (typeof PLACEHOLDERS)[number];
-type Values = Record<Placeholder, string>;
+const EMPTY: Omit<Template, "id"> = { name: "", category: "General", subject: "", body: "" };
 
-const EMPTY_VALUES: Values = {
-  Company: "",
-  "Contact Name": "",
-  Role: "",
-  "Specific Detail": "",
-};
-
-// Splits the body into text and placeholder parts so unfilled
-// placeholders can be highlighted in the preview.
-function renderPreview(body: string, values: Values) {
-  return body.split(/(\[[^\]]+\])/g).map((part, i) => {
-    const key = part.slice(1, -1) as Placeholder;
-    if (!part.startsWith("[") || !PLACEHOLDERS.includes(key)) return part;
-    const value = values[key].trim();
-    return value ? (
-      <span key={i}>{value}</span>
-    ) : (
-      <mark key={i} className="rounded bg-amber-100 px-0.5 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
-        {part}
-      </mark>
-    );
-  });
+/** Fields for the preview, from a tracked company's real data. */
+function usePreviewFields(companyId: string | null): Partial<TemplateFields> {
+  const { data } = useCompany(companyId ?? "");
+  if (!companyId || !data) return {};
+  const contact = data.contacts.find((c) => c.emailStatus !== "none") ?? data.contacts[0];
+  return {
+    company: data.lead.company.name,
+    role: data.tracker?.roleTitle ?? data.lead.signals.find((s) => s.type === "board_posting")?.title ?? "",
+    contact: firstName(contact?.name),
+    signal: signalPhrase(primarySignal(data.lead.signals)),
+  };
 }
 
-function fillTemplate(body: string, values: Values) {
-  return body.replace(/\[([^\]]+)\]/g, (match, key: string) => {
-    const value = values[key as Placeholder]?.trim();
-    return value || match;
-  });
-}
+function Preview({ draft }: { draft: Omit<Template, "id"> }) {
+  const { data: tracker } = useTracker();
+  const [companyId, setCompanyId] = useState<string | null>(null);
+  const fields = usePreviewFields(companyId);
 
-// Research for the chosen opportunity, as a block to read while personalizing.
-function ResearchContextCard({ opportunity }: { opportunity: Opportunity }) {
-  const fetchResearch = useResearchOpportunity(opportunity.id);
-  const context = opportunity.research ? researchContext(opportunity.research) : null;
+  // Unfilled tokens are highlighted so it's clear what still needs a value.
+  const render = (text: string) =>
+    fillTemplate(text, fields)
+      .split(/(\{\{\s*\w+\s*\}\})/g)
+      .map((part, i) =>
+        /^\{\{/.test(part) ? (
+          <mark key={i} className="rounded bg-amber-100 px-0.5 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      );
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Company research context</CardTitle>
-        {context ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={async () => {
-              await navigator.clipboard.writeText(context);
-              toast.success("Copied to clipboard");
-            }}
-          >
-            Copy
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={fetchResearch.isPending}
-            onClick={() =>
-              fetchResearch.mutate(undefined, { onError: (err) => toast.error(err.message) })
-            }
-          >
-            {fetchResearch.isPending ? "Fetching..." : "Fetch research"}
-          </Button>
-        )}
-      </CardHeader>
-      <CardContent className="grid gap-2">
-        {context ? (
-          <pre className="whitespace-pre-wrap rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed">
-            {context}
-          </pre>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            No research saved for {opportunity.companyName} yet.
-          </p>
-        )}
-        <Link
-          href={`/opportunities/${opportunity.id}`}
-          className="text-xs text-muted-foreground underline underline-offset-4"
+    <Card className="min-w-0">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle>Preview</CardTitle>
+        <select
+          aria-label="Preview with a tracked company"
+          className="h-8 max-w-64 rounded-md border bg-background px-2 text-sm"
+          value={companyId ?? ""}
+          onChange={(e) => setCompanyId(e.target.value || null)}
         >
-          Full research and fit score
-        </Link>
+          <option value="">Fill with a tracked company…</option>
+          {tracker?.map((r) => (
+            <option key={r.company.id} value={r.company.id}>
+              {r.company.name}
+            </option>
+          ))}
+        </select>
+      </CardHeader>
+      <CardContent className="grid gap-2 text-sm">
+        {draft.subject && <p className="font-medium">{render(draft.subject)}</p>}
+        <p className="whitespace-pre-wrap leading-relaxed">{render(draft.body)}</p>
       </CardContent>
     </Card>
   );
 }
 
-export default function TemplatesPage() {
+function Editor({ template, onSaved }: { template: Template | null; onSaved: (id: string) => void }) {
+  const save = useSaveTemplate();
+  const remove = useDeleteTemplate();
+  const [draft, setDraft] = useState<Omit<Template, "id">>(template ?? EMPTY);
+  const set = (key: keyof typeof draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setDraft((d) => ({ ...d, [key]: e.target.value }));
+
   return (
-    // useSearchParams needs a Suspense boundary so the page can prerender.
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading...</p>}>
-      <Templates />
-    </Suspense>
+    <div className="grid gap-6 *:min-w-0">
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle>{template ? "Edit template" : "New template"}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate(
+                { id: template?.id, ...draft, subject: draft.subject || null },
+                {
+                  onSuccess: (saved) => {
+                    toast.success("Template saved");
+                    onSaved(saved.id);
+                  },
+                  onError: (err) => toast.error(err.message),
+                },
+              );
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="tpl-name">Name</Label>
+                <Input id="tpl-name" required maxLength={120} value={draft.name} onChange={set("name")} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="tpl-category">Category</Label>
+                <Input id="tpl-category" maxLength={60} value={draft.category} onChange={set("category")} />
+              </div>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="tpl-subject">Email subject</Label>
+              <Input id="tpl-subject" maxLength={200} value={draft.subject ?? ""} onChange={set("subject")} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="tpl-body">Message</Label>
+              <Textarea id="tpl-body" required rows={12} value={draft.body} onChange={set("body")} />
+            </div>
+            <ul className="grid gap-0.5 text-xs text-muted-foreground">
+              {TOKENS.map((t) => (
+                <li key={t}>
+                  <code className="text-foreground">{`{{${t}}}`}</code> {TOKEN_HELP[t]}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={save.isPending}>
+                {save.isPending ? "Saving…" : "Save template"}
+              </Button>
+              {template && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={remove.isPending}
+                  onClick={() =>
+                    remove.mutate(template.id, {
+                      onSuccess: () => {
+                        toast.success("Template deleted");
+                        onSaved("");
+                      },
+                      onError: (err) => toast.error(err.message),
+                    })
+                  }
+                >
+                  Delete
+                </Button>
+              )}
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+      <Preview draft={draft} />
+    </div>
   );
 }
 
-function Templates() {
-  const templates = useTemplates();
-  const opportunities = useOpportunities();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // "Write outreach" on an opportunity links here with ?opportunity=<id>.
-  const [opportunityId, setOpportunityId] = useState<string | null>(
-    useSearchParams().get("opportunity"),
-  );
-  // What the user has typed; fields left untouched fall back to the opportunity.
-  const [edits, setEdits] = useState<Partial<Values>>({});
+export default function TemplatesPage() {
+  const { data: templates, isPending, error } = useTemplates();
+  const [selectedId, setSelectedId] = useState<string | "new" | null>(null);
 
-  const opportunity = opportunities.data?.find((o) => o.id === opportunityId) ?? null;
-  const values: Values = {
-    ...EMPTY_VALUES,
-    ...(opportunity && {
-      Company: opportunity.companyName,
-      Role: opportunity.roleTitle,
-      "Contact Name": opportunity.contactName ?? "",
-    }),
-    ...edits,
-  };
+  if (isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (error) return <p className="text-sm text-destructive">Couldn&apos;t load templates: {error.message}</p>;
 
   const selected =
-    templates.data?.find((t) => t.id === selectedId) ?? templates.data?.[0];
-
-  const opportunityItems = (opportunities.data ?? []).map((o) => ({
-    value: o.id,
-    label: `${o.companyName} — ${o.roleTitle}`,
-  }));
-
-  function applyOpportunity(id: string | null) {
-    setOpportunityId(id);
-    // Keep only the detail the user wrote; the rest comes from the new opportunity.
-    setEdits((e) =>
-      e["Specific Detail"] === undefined ? {} : { "Specific Detail": e["Specific Detail"] },
-    );
-  }
-
-  async function copyToClipboard() {
-    if (!selected) return;
-    await navigator.clipboard.writeText(fillTemplate(selected.body, values));
-    toast.success("Copied to clipboard");
-  }
-
-  if (templates.isPending) {
-    return <p className="text-sm text-muted-foreground">Loading...</p>;
-  }
-  if (templates.error) {
-    return (
-      <p className="text-sm text-destructive">
-        Couldn&apos;t load templates: {templates.error.message}
-      </p>
-    );
-  }
+    selectedId === "new" ? null : (templates.find((t) => t.id === selectedId) ?? templates[0] ?? null);
 
   return (
-    <div className="grid gap-8">
-      <h1 className="text-2xl font-semibold">Templates</h1>
-
-      <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+    <div className="grid gap-6 *:min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">Templates</h1>
+        <Button variant="outline" onClick={() => setSelectedId("new")}>
+          New template
+        </Button>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[260px_1fr] *:min-w-0">
         <ul className="grid content-start gap-2">
-          {templates.data.map((t) => (
+          {templates.map((t) => (
             <li key={t.id}>
               <button
                 type="button"
                 onClick={() => setSelectedId(t.id)}
                 className={cn(
                   "w-full rounded-lg border p-3 text-left transition-colors hover:bg-muted",
-                  selected?.id === t.id && "border-foreground/30 bg-muted",
+                  selectedId !== "new" && selected?.id === t.id && "border-foreground/30 bg-muted",
                 )}
               >
-                <div className="text-sm font-medium">{t.title}</div>
+                <div className="text-sm font-medium">{t.name}</div>
                 <Badge variant="secondary" className="mt-1">
                   {t.category}
                 </Badge>
@@ -198,65 +205,12 @@ function Templates() {
             </li>
           ))}
         </ul>
-
-        {selected && (
-          <div className="grid gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Personalize</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-4">
-                <div className="grid gap-1.5">
-                  <Label>Fill from opportunity</Label>
-                  <Select
-                    items={opportunityItems}
-                    value={opportunityId}
-                    onValueChange={(id) => applyOpportunity(id as string | null)}
-                  >
-                    <SelectTrigger className="w-full sm:w-96">
-                      <SelectValue placeholder="Choose an opportunity" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {opportunityItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {PLACEHOLDERS.map((p) => (
-                    <div key={p} className="grid gap-1.5">
-                      <Label htmlFor={p}>[{p}]</Label>
-                      <Input
-                        id={p}
-                        value={values[p]}
-                        onChange={(e) => setEdits((v) => ({ ...v, [p]: e.target.value }))}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            {opportunity && <ResearchContextCard opportunity={opportunity} />}
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle>{selected.title}</CardTitle>
-                <Button variant="outline" size="sm" onClick={copyToClipboard}>
-                  Copy
-                </Button>
-              </CardHeader>
-              <CardContent>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                  {renderPreview(selected.body, values)}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        )}
+        {/* Remount the editor when switching templates so the draft resets. */}
+        <Editor
+          key={selectedId === "new" ? "new" : (selected?.id ?? "none")}
+          template={selected}
+          onSaved={(id) => setSelectedId(id || null)}
+        />
       </div>
     </div>
   );

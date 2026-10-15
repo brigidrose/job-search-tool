@@ -7,10 +7,9 @@ import { defineConfig } from "prisma/config";
 function databaseUrl() {
   const raw = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
   if (!raw) return undefined;
-  const schema = process.env.PRISMA_SCHEMA;
-  if (!schema) return raw;
+  // Always name the schema: never rely on a connection's default search path.
   const url = new URL(raw);
-  url.searchParams.set("schema", schema);
+  url.searchParams.set("schema", process.env.PRISMA_SCHEMA ?? "public");
   return url.toString();
 }
 

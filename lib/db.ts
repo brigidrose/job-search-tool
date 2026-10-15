@@ -1,4 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 import { PrismaClient } from "@/app/generated/prisma/client";
 
 // One Postgres database, two copies of the tables:
@@ -9,6 +10,7 @@ import { PrismaClient } from "@/app/generated/prisma/client";
 
 export type Db = PrismaClient;
 
+export const OWNER_SCHEMA = "public";
 export const DEMO_SCHEMA = "demo";
 
 function connectionString() {
@@ -24,12 +26,21 @@ function connectionString() {
   return url;
 }
 
-function createClient(schema?: string) {
-  // Keep pools small: on serverless hosts every running instance opens its own.
-  const adapter = new PrismaPg(
-    { connectionString: connectionString(), max: 3 },
-    schema ? { schema } : undefined,
-  );
+// The local Prisma dev server (`npm run db:local`) is a single-connection,
+// in-process Postgres; parallel connections to it interleave queries and fail.
+// Locally, both clients share one connection. That's safe because every query
+// names its schema.
+const isLocalDevServer = (url: string) => /@(localhost|127\.0\.0\.1):5121\d\//.test(url);
+let localPool: Pool | undefined;
+
+function createClient(schema: string) {
+  const url = connectionString();
+  // The schema is always explicit, so queries never depend on a connection's
+  // default search path. Hosted: a small pool per client, since on serverless
+  // hosts every running instance opens its own.
+  const adapter = isLocalDevServer(url)
+    ? new PrismaPg((localPool ??= new Pool({ connectionString: url, max: 1 })), { schema })
+    : new PrismaPg({ connectionString: url, max: 3 }, { schema });
   return new PrismaClient({ adapter });
 }
 
@@ -37,7 +48,7 @@ function createClient(schema?: string) {
 // reused across hot reloads in dev.
 const cache = globalThis as unknown as { ownerDb?: PrismaClient; demoDb?: PrismaClient };
 
-function lazy(key: "ownerDb" | "demoDb", schema?: string): PrismaClient {
+function lazy(key: "ownerDb" | "demoDb", schema: string): PrismaClient {
   return new Proxy({} as PrismaClient, {
     get(_target, property) {
       const client = (cache[key] ??= createClient(schema));
@@ -47,5 +58,5 @@ function lazy(key: "ownerDb" | "demoDb", schema?: string): PrismaClient {
   });
 }
 
-export const ownerDb = lazy("ownerDb");
+export const ownerDb = lazy("ownerDb", OWNER_SCHEMA);
 export const demoDb = lazy("demoDb", DEMO_SCHEMA);

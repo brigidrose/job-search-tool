@@ -15,7 +15,7 @@ export function domainStem(companyName: string) {
     .replace(/[^a-z0-9]/g, "");
 }
 
-async function hasMailServer(domain: string) {
+export async function hasMailServer(domain: string) {
   try {
     const records = await Promise.race([
       dns.resolveMx(domain),
