@@ -1,7 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { GeneratedDorks } from "@/lib/dorks";
+import type { AppliedPreview } from "@/lib/applied";
+import type { DiscoverResult } from "@/lib/collectors/discover";
+import type { CollectResult } from "@/lib/collectors/run";
+import type { TodayContact, TodayFollowUp } from "@/lib/leads";
+import type { SkipNudges } from "@/lib/scoring";
 import type { SearchProfile, SearchProfileInput } from "@/lib/search-profile";
 import type {
   Channel,
@@ -45,20 +49,82 @@ const ALL_LEAD_DATA = [LEADS_KEY, COMPANY_KEY, TRACKER_KEY, OUTREACH_KEY];
 
 // --- Leads -----------------------------------------------------------------
 
-export type FeedView = "new" | "snoozed" | "skipped";
+export type LeadsData = {
+  leads: LeadRow[];
+  profileName: string;
+  nudges: SkipNudges;
+  lastDiscoverAt: string | null;
+};
 
-export function useSignals(view: FeedView) {
+export function useLeads() {
   return useQuery({
-    queryKey: [...LEADS_KEY, "feed", view],
-    queryFn: () => request<{ leads: LeadRow[]; profileName: string }>(`/api/signals?view=${view}`),
+    queryKey: [...LEADS_KEY, "all"],
+    queryFn: () => request<LeadsData>("/api/leads"),
   });
 }
+
+export type TodayData = {
+  since: string;
+  newLeads: LeadRow[];
+  moreNewLeads: number;
+  contacts: TodayContact[];
+  followUps: TodayFollowUp[];
+};
 
 export function useToday() {
   return useQuery({
     queryKey: [...LEADS_KEY, "today"],
-    queryFn: () =>
-      request<{ since: string; newLeads: LeadRow[]; trackedUpdates: LeadRow[] }>("/api/today"),
+    queryFn: () => request<TodayData>("/api/today"),
+  });
+}
+
+export type DiscoverSummary = {
+  discovery: DiscoverResult;
+  boards: { companiesChecked: number; newSignals: number; errors: number; unfinished: number };
+};
+
+export function useDiscover() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () => request<DiscoverSummary>("/api/discover", { method: "POST" }),
+    onSettled: () => invalidate(...ALL_LEAD_DATA, ["collectors"]),
+  });
+}
+
+export function useWatch() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: string) =>
+      request<{ id: string; name: string; board: { openRoles: number; newSignals: number } | null }>(
+        "/api/watchlist",
+        { method: "POST", body: JSON.stringify({ input }) },
+      ),
+    onSuccess: () => invalidate(...ALL_LEAD_DATA),
+  });
+}
+
+export type AppliedResult = {
+  companyId: string;
+  companyName: string;
+  opportunityId: string;
+  followUpDays: number;
+  lookFor: { function: string | null; titles: string[] };
+  contacts: { id: string; name: string; title: string | null; email: string | null; emailStatus: string }[];
+};
+
+export function usePreviewApplied() {
+  return useMutation({
+    mutationFn: (jobUrl: string) =>
+      request<AppliedPreview>("/api/applied", { method: "POST", body: JSON.stringify({ jobUrl, preview: true }) }),
+  });
+}
+
+export function useRecordApplied() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: AppliedPreview & { followUpDays?: number }) =>
+      request<AppliedResult>("/api/applied", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: () => invalidate(...ALL_LEAD_DATA),
   });
 }
 
@@ -188,9 +254,9 @@ export function useTracker() {
 export function useUpdateOpportunity() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, ...patch }: { id: string; status?: Status; roleTitle?: string | null; jobUrl?: string | null; notes?: string | null }) =>
+    mutationFn: ({ id, ...patch }: { id: string; status?: Status; roleTitle?: string | null; jobUrl?: string | null; notes?: string | null; followUpDays?: number | null }) =>
       request<{ ok: true }>(`/api/opportunities/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
-    onSuccess: () => invalidate(TRACKER_KEY, COMPANY_KEY),
+    onSuccess: () => invalidate(TRACKER_KEY, COMPANY_KEY, LEADS_KEY),
   });
 }
 
@@ -221,7 +287,7 @@ export function useUpdateOutreach() {
   return useMutation({
     mutationFn: ({ id, ...patch }: { id: string; responded?: boolean; nextFollowUpAt?: string | null; note?: string | null }) =>
       request<{ ok: true }>(`/api/outreach/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
-    onSuccess: () => invalidate(OUTREACH_KEY, TRACKER_KEY, COMPANY_KEY),
+    onSuccess: () => invalidate(OUTREACH_KEY, TRACKER_KEY, COMPANY_KEY, LEADS_KEY),
   });
 }
 
@@ -274,10 +340,7 @@ export function useRunCollectors() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: () =>
-      request<{
-        formd: { leadsAdded: number; errors: string[] };
-        boards: { companiesChecked: number; newSignals: number; errors: number; unfinished: number };
-      }>("/api/collectors", { method: "POST" }),
+      request<CollectResult>("/api/collectors", { method: "POST" }),
     onSettled: () => invalidate(...ALL_LEAD_DATA, ["collectors"]),
   });
 }
@@ -293,13 +356,6 @@ export function useSearchProfile() {
   });
 }
 
-export function useGeneratedDorks() {
-  return useQuery({
-    queryKey: [...PROFILE_KEY, "dorks"],
-    queryFn: () => request<GeneratedDorks>("/api/search-profile/generated-dorks"),
-  });
-}
-
 export function useSaveSearchProfile() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -308,7 +364,7 @@ export function useSaveSearchProfile() {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    // The profile drives the generated searches and how unsaved leads score.
+    // The profile drives title matching and how unsaved leads score.
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
       queryClient.invalidateQueries({ queryKey: LEADS_KEY });

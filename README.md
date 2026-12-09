@@ -1,6 +1,6 @@
 # ScoutReach
 
-Finds companies likely to hire soon, shows who to contact, and tracks outreach, so you can reach a hiring manager before a role is crowded on the aggregators. Built from the ScoutReach PRD; this is phase 1.
+Finds companies likely to hire soon, shows who to contact, and tracks outreach, so you can reach a hiring manager before a role is crowded on the aggregators. Built from the ScoutReach PRD.
 
 Stack: Next.js 16 (App Router, TypeScript), Tailwind CSS v4, shadcn/ui (Base UI), React Query, Prisma 7 + Postgres.
 
@@ -20,26 +20,32 @@ With no `APP_PASSWORD` set, local development skips sign-in and shows your own d
 
 | Route | What it's for |
 | --- | --- |
-| `/today` (home) | Leads found since your last visit, and new signals at companies you track. Follow-ups due arrive in phase 2. |
-| `/signals` | The feed: every company with a signal, ranked by fit. Save, skip (with a reason), or snooze each one. Snoozed and skipped views, source health, and generated Google searches. |
-| `/companies/[id]` | One company: signals, open roles and its job board, contacts, outreach composer, tracker details, outreach history, Form D principals, and research. |
+| `/today` (home) | The day's short list: the 3 best new leads, people to contact at saved companies (with a draft and who to look for), and follow-ups due. Says you're done when all three are empty. "I just applied" lives here too. |
+| `/leads` | Every lead, one compact row per company: fit, best matching role, and a "why now" line. Tabs (Strong matches, New this week, Saved, All), filter chips (remote, in your region, stage fits, has a matching role, recently funded, no roles yet), search, Find more, Watch a company, and source health. |
+| `/companies/[id]` | One company: signals, matching roles with other and closed roles folded away, the job board, who to contact (LinkedIn searches by title), contacts, outreach composer, tracker, history, Form D principals, and research. |
 | `/outreach` | The tracker (saved companies, with the profile each came from) and every message sent. CSV export. |
 | `/templates` | Template editor and library, previewed with a tracked company's real data. |
-| `/settings/profile` | Search profile and custom searches. |
+| `/settings/profile` | Titles, seniority, never-show words, who hires for your roles, industries, geography, stage, salary. |
+| `/about` | Case study for visitors, linked from the demo banner. |
 
-Old addresses redirect: `/` → Today, `/form-d` → Signals, `/opportunities/[id]` → that company's page.
+Old addresses redirect: `/` → Today, `/signals` and `/form-d` → Leads, `/opportunities/[id]` → that company's page.
 
 ## How it works
 
 **Companies first.** `Company` is the center; every source merges into it by normalized name (`lib/companies.ts`: lower case, no legal suffixes or punctuation) or domain, so a company appears once however many sources flag it.
 
-**Signals** (`Signal`, keyed by source URL so reruns never duplicate) are the evidence a company may hire. Each shows its source date and the date ScoutReach found it.
+**Signals** (`Signal`, keyed by source URL so reruns never duplicate) are the evidence a company may hire. Each shows its source date and the date ScoutReach found it. `Company.discoveredVia` records how a company first arrived (`formd`, `hn`, `news`, `watchlist`, `manual`).
 
-- `formd`: a new SEC Form D filing ("Recently funded"). The existing scanner (`lib/formd/`) still does the work; `linkFormDLead` folds each filing into a company, a signal, and its executive officers as contacts.
-- `board_posting`: a role on the company's job board that matches one of the profile's titles. Checked daily for every saved company across Greenhouse, Lever, Ashby, Workable, and SmartRecruiters (`lib/collectors/boards.ts`). A board found by company name is labeled a guess until you confirm it on the company page.
-- `funding` and `leadership` exist in the schema for phase 2's news collectors.
+- `formd`: a new SEC Form D filing ("Recently funded"). `lib/formd/` scans filings; funds, banks, and investment vehicles are filtered out by industry and name (`lib/formd/filters.ts`). Each filing becomes a company, a signal, and its executive officers as contacts.
+- `board_posting`: a role on the company's job board (Greenhouse, Lever, Ashby, Workable, SmartRecruiters; `lib/collectors/boards.ts`). Every posting is stored; `matches` says whether it fits the profile, and roles that leave the board get `closedAt`. Boards are found from links on the company's own site first, then by name, and a name-only guess is labeled until confirmed.
+- `hn_hiring`: a post in the monthly Hacker News "Who is hiring?" thread whose roles fit the profile (`lib/collectors/hn.ts`). Board links in the post set the company's board.
+- `funding` and `leadership`: Google News RSS headlines about new rounds and new leaders (`lib/collectors/news.ts`). Leadership news only counts when the new leader is someone who hires for your functions, or a founder/CEO.
 
-A funded company with no matching roles stays in the feed labeled "No roles yet", with a "Congratulate and ask about hiring" template for reaching out early.
+A funded company with no roles yet stays in the list labeled "No roles yet", with a "Congratulate and ask about hiring" template for reaching out early. A lead with no matching role and nothing new for 45 days is archived out of the default views.
+
+**Title matching** (`lib/titles.ts`) expands abbreviations (PM, TPM, Sr., SWE…), knows close synonyms, rejects lookalikes (Product Marketing Manager isn't Product Manager), filters by seniority level, and drops titles with your never-show words. Internships are always left out.
+
+**Who to contact** comes from an editable map of function → hiring titles (e.g. product management → VP of Product, Head of Product…), plus founders. It drives the company page's LinkedIn searches, Today's "find someone" links, and which leadership headlines count.
 
 **Triage** lives on the company's single `Opportunity` row: saving sets `savedAt` and freezes a snapshot (profile name, role, location type and location, stage, salary if posted, and the score with its reasons), so later profile changes never rewrite a saved lead. Skipping keeps the reason; snoozing hides a lead until a date. Restore undoes either.
 
@@ -53,26 +59,33 @@ A funded company with no matching roles stays in the feed labeled "No roles yet"
 
 | Factor | Points | Notes |
 | --- | --- | --- |
-| Title | 4 | A known role contains one of the profile's titles ("PM", "TPM", "Sr." are expanded first) |
+| Title | 4 | An open role matches one of the profile's titles (see title matching above) |
 | Stage | 2 | The company's stage is one the profile targets. Form D stage is estimated from raise size (under $5M Seed, $5M–$20M Series A, larger Series B+) and labeled "(est.)" |
-| Location | 4 | Matches a profile geography, or is remote when the profile is open to remote |
+| Location | 4 | The company or the role's location matches a profile geography, or is remote when the profile is open to remote |
+| Skip nudge | −1 | After 3 or more skips for the same reason (location, stage, role), leads that miss on that factor drop a point |
 
-Every factor adds a reason, including misses ("No open roles found yet"), so each score has at least three. Industry is shown as a reason but doesn't score, because sources only give a rough industry. Badges: Hot 8–10, Warm 5–7, Cold under 5. Unsaved leads are scored live; saved leads keep their score from when they were saved.
+Every factor adds a reason, including misses. Industry is shown as a reason but doesn't score. Badges: Strong 8–10, Good 6–7, Fair 4–5, Weak under 4. Unsaved leads are scored live; saved leads keep their score from when they were saved.
 
 ## Collectors and scheduling
 
-`lib/collectors/run.ts` runs the Form D scan and the board checks, logging a `CollectorRun` per source. A source that fails 3 runs in a row is flagged on the Signals page. Runs stop before Vercel's time limit; boards not reached are checked first next time. Filings left without a company by an interrupted run are linked at the start of the next one.
+`lib/collectors/run.ts` runs every source, logging a `CollectorRun` each. A source that fails 3 runs in a row is flagged under Sources on the Leads page. Runs stop before Vercel's time limit; work not reached goes first next time.
 
-- Daily: `vercel.json` calls `GET /api/cron/collect` at 13:00 UTC (9am Eastern in summer) with `CRON_SECRET`, then rebuilds the demo.
-- On demand: "Run now" on the Signals page (owner only), or `npm run formd:scan` for the SEC scan alone.
-- Saving a lead looks for its domain and job board right away, after the response is sent.
+1. **Form D** scan of new SEC filings.
+2. **Discovery** (`lib/collectors/discover.ts`): Hacker News, funding and leadership news, then a job board lookup for new companies that haven't been checked (newest first).
+3. **Watched boards**: every company with a known board that you haven't skipped, plus saved companies, read once a day.
+
+- Daily: `vercel.json` calls `GET /api/cron/collect` at 13:00 UTC with `CRON_SECRET`, then rebuilds the demo.
+- On demand: "Find more" on Leads runs discovery and watched boards; "Run now" under Sources runs everything (both owner only). `npm run formd:scan` runs the SEC scan alone.
+- Saving a lead, watching a company, or recording an application looks for its domain and board right away.
+
+**Polite fetching** (`lib/collectors/fetch.ts`): every outside request identifies itself (`ScoutReach/1.0 (personal job search tool; reads public job board APIs)`), times out after 8 seconds, and waits 400 ms between requests to the same host. Only public endpoints are read: the job boards' public posting APIs, Hacker News's API, Google News RSS, and companies' own careers pages. LinkedIn is never fetched; the app only builds search links you open yourself.
 
 SEC requires a declared User-Agent: set `SEC_USER_AGENT="Your Name you@example.com"`.
 
 ## Owner and demo
 
 - **Owner** (signed in with `APP_PASSWORD`): your real data, everything editable.
-- **Visitors**: an interactive demo with fictional sample companies (`.example` domains) plus the real, public Form D companies. Rebuilt every 60 minutes and after each daily run; nothing the owner saved, noted, or added is copied.
+- **Visitors**: an interactive demo with fictional sample companies (`.example` domains) plus the real companies ScoutReach found on its own (Form D, Hacker News, news) and their public signals. Rebuilt every 60 minutes and after each daily run. Nothing the owner chose is copied: no saved or skipped leads, companies added, watched or applied to, notes, added contacts, research, or job boards on triaged companies.
 
 The two live in separate Postgres schemas (`public` and `demo`), and every query names its schema. Request handlers get their database from `getDb()` in `lib/session.ts`, so a visitor's request has no path to the owner's tables. Sign-in locks for 15 minutes after 10 wrong passwords; visitors can't run collectors; the demo caps new companies and outside lookups per hour; and with no `APP_PASSWORD` in production, everyone gets the demo.
 
@@ -88,14 +101,19 @@ The two live in separate Postgres schemas (`public` and `demo`), and every query
 
 `20261015120000_scoutreach_phase1` is hand-written: it moves existing data into the company model (opportunities → companies + tracker rows, typed contacts → contacts, research → companies, filings → companies, signals, and executive contacts, templates → `{{field}}` tokens) before dropping old columns, and it is safe to run in either schema. Back up a database before applying it.
 
+`20261209120000_lead_finding` adds Hacker News signals, how each company was found, careers pages, closed roles, follow-ups after applying, and the profile's seniority, never-show words and who-hires map. It backfills `discoveredVia` and adds the "Note after applying" template. Back up the hosted database before deploying it.
+
 For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --name <change>` and `npx prisma generate`, then `PRISMA_SCHEMA=demo npx prisma migrate deploy` for the demo schema. A running dev server must be restarted after `prisma generate`.
 
 ## API
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| GET | `/api/today` | New leads since the last visit, and new signals at tracked companies |
-| GET | `/api/signals?view=new\|snoozed\|skipped` | The feed, ranked by fit |
+| GET | `/api/today` | Best new leads, people to contact, follow-ups due |
+| GET | `/api/leads` | Every lead as a compact row, with skip nudges and the last discovery time |
+| POST | `/api/discover` | Find more: discovery plus watched boards (owner) |
+| POST | `/api/watchlist` | `{ input }`: a careers page, board link, or company name to watch |
+| POST | `/api/applied` | `{ jobUrl, preview: true }` reads a job link; without `preview`, records the application and sets a follow-up |
 | POST | `/api/companies` | Add a company by hand (saved to the tracker) |
 | GET / PATCH | `/api/companies/[id]` | Company page data / edit domain, location, stage, remote, board, news query |
 | POST | `/api/companies/[id]/triage` | `{ action: save \| skip \| snooze \| restore }` |
@@ -104,7 +122,7 @@ For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --n
 | POST | `/api/companies/[id]/contacts` | Add a contact |
 | PATCH / DELETE | `/api/contacts/[id]` | Edit or remove a contact |
 | GET | `/api/opportunities` | The tracker |
-| PATCH | `/api/opportunities/[id]` | Status, role, job URL, notes |
+| PATCH | `/api/opportunities/[id]` | Status, role, job URL, notes, `followUpDays` |
 | GET / POST | `/api/outreach` | Outreach log / log a message |
 | PATCH / DELETE | `/api/outreach/[id]` | Mark a reply, change the follow-up |
 | GET / POST | `/api/templates` | List / create templates |
@@ -113,9 +131,8 @@ For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --n
 | GET / POST | `/api/collectors` | Source health / run collectors now (owner) |
 | GET | `/api/cron/collect` | Daily scheduled run (needs `CRON_SECRET`) |
 | GET / POST | `/api/search-profile` | Read / save the search profile |
-| GET | `/api/search-profile/generated-dorks` | Google searches built from the profile |
 | POST | `/api/auth/login`, `/api/auth/logout`; GET `/api/auth/session` | Owner sign-in |
 
-## Not in phase 1
+## Not built yet
 
-Follow-ups due on Today, leadership and funding news signals, multiple saved profiles and per-session profile tweaks, Gmail reply tracking, a daily digest email, bulk actions, and contact verification beyond the domain check.
+Multiple saved profiles, accounts for other job seekers, Gmail reply tracking, a daily digest email, bulk actions, and contact verification beyond the domain check.

@@ -14,6 +14,9 @@ const FUND_INDUSTRIES = new Set([
   "Commercial",
   "Residential",
   "Other Real Estate",
+  // Fintechs often file as "Other Banking and Financial Services", so only
+  // plain banking is excluded by industry; bank names are caught by BANK_NAME.
+  "Commercial Banking",
 ]);
 
 // Names that signal funds, SPVs, and series/project vehicles, e.g.
@@ -21,9 +24,14 @@ const FUND_INDUSTRIES = new Set([
 const FUND_NAME =
   /\b(fund|funds|spv|feeder|co-?invest\w*|a series of|series \w+ of|capital partners|investor group|land|properties|realty|re,? (llc|lp)|partners,? l\.?p\.?|investors,? (llc|lp)|opportunit(y|ies) (llc|lp|fund)|\d+ (llc|lp|l\.p\.))\b/i;
 
+// Banks, bank holding companies, and money managers: they file Form Ds for
+// capital raises but rarely hire through startup channels.
+const BANK_NAME =
+  /\b(bank|banc\w*|bancshares|bancorp\w*|savings|credit union|trust co(mpany)?|financial (corp|group|holdings)|asset management|wealth|capital management|investment management|advisors,? (llc|lp)|management,? (llc|lp|l\.p\.)|ventures,? (llc|lp|l\.p\.)|capital,? (llc|lp|l\.p\.)|equity partners|holdings,? (llc|lp)|acquisition corp\w*|insurance co(mpany)?|reinsurance|mortgage|lending (trust|fund))\b/i;
+
 /** Cheap check on the index name, before fetching the filing. */
 export function looksLikeFundName(name: string) {
-  return FUND_NAME.test(name);
+  return FUND_NAME.test(name) || BANK_NAME.test(name);
 }
 
 /** Offering size, falling back to amount sold when the offering is "Indefinite". */

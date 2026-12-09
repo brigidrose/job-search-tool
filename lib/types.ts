@@ -30,13 +30,14 @@ export function isStatus(value: unknown): value is Status {
   return typeof value === "string" && (STATUSES as readonly string[]).includes(value);
 }
 
-export type SignalType = "formd" | "board_posting" | "funding" | "leadership";
+export type SignalType = "formd" | "board_posting" | "funding" | "leadership" | "hn_hiring";
 
 export const SIGNAL_LABELS: Record<SignalType, string> = {
   formd: "Recently funded",
-  board_posting: "New role",
+  board_posting: "Role",
   funding: "Funding news",
   leadership: "Leadership hire",
+  hn_hiring: "Hiring on HN",
 };
 
 export type EmailStatus = "verified" | "guessed" | "none";
@@ -51,6 +52,9 @@ export type SignalItem = {
   sourceUrl: string;
   sourceDate: string | null;
   foundAt: string;
+  // Postings: when the role left the board, and whether it fits the profile.
+  closedAt: string | null;
+  matches: boolean;
   details: {
     location?: string | null;
     remote?: boolean;
@@ -59,6 +63,10 @@ export type SignalItem = {
     totalOfferingAmount?: number | null;
     totalAmountSold?: number | null;
     dateOfFirstSale?: string | null;
+    // News items: the outlet that published it.
+    source?: string | null;
+    // HN posts: the post's first line, as the company wrote it.
+    summary?: string | null;
   } | null;
 };
 
@@ -80,20 +88,53 @@ export type CompanySummary = {
   boardUrl: string | null;
   boardConfirmed: boolean;
   boardCheckedAt: string | null;
+  careersUrl: string | null;
+  // How ScoutReach found it: formd, hn, news, watchlist, manual, applied.
+  discoveredVia: string | null;
 };
 
 export type TriageState = "new" | "saved" | "skipped" | "snoozed";
 
+export type RoleSummary = {
+  title: string;
+  url: string;
+  location: string | null;
+  remote: boolean;
+  salary: string | null;
+  postedAt: string | null;
+};
+
+// Quick facts the leads page filters on.
+export type LeadTags = {
+  remote: boolean;
+  inRegion: boolean;
+  stageFits: boolean;
+  hasMatchingRole: boolean;
+  recentlyFunded: boolean;
+  noRolesYet: boolean;
+};
+
 export type LeadRow = {
   company: CompanySummary;
+  // Newest first. Feed rows carry only the few they show; the company page has all.
   signals: SignalItem[];
   labels: string[];
   fit: FitScore;
   triage: { state: TriageState; skippedReason: string | null; snoozedUntil: string | null };
   contactCount: number;
+  // The open role that fits the profile best, and how many other open roles.
+  bestRole: RoleSummary | null;
+  matchingRoles: number;
+  otherRoles: number;
+  // One line on why this company is worth a look now.
+  whyNow: { text: string; date: string | null };
+  tags: LeadTags;
   // Newest signal's found date; "new" means found since the last Today visit.
   latestFoundAt: string;
   isNew: boolean;
+  foundThisWeek: boolean;
+  // Nothing new in a while and no open matching role: kept out of the main tabs.
+  stale: boolean;
 };
 
 export type ContactItem = {

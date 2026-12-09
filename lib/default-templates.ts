@@ -29,6 +29,19 @@ Thank you so much,
 Brigid`,
   },
   {
+    name: "Note after applying",
+    category: "Follow-up",
+    subject: "Just applied: {{role}}",
+    body: `Hi {{contact}},
+
+I just applied for the {{role}} role at {{company}} and wanted to introduce myself directly. The work your team is doing lines up closely with what I've been focused on.
+
+If it would help, I'm happy to share more about my background. Thanks for taking a look.
+
+Best,
+Brigid`,
+  },
+  {
     name: "Follow-up after applying",
     category: "Follow-up",
     subject: "Following up: {{role}}",

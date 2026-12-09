@@ -1,13 +1,14 @@
-import type { BoardProvider } from "@/app/generated/prisma/client";
+import type { BoardProvider, Prisma } from "@/app/generated/prisma/client";
 import type { Db } from "@/lib/db";
 import { domainStem } from "@/lib/formd/contacts";
-import { matchingTitle } from "@/lib/scoring";
 import type { SearchProfile } from "@/lib/search-profile";
+import { matchTitle } from "@/lib/titles";
+import { findBoardLinks } from "./board-links";
+import { FetchError, getHtml, getJson as fetchJson } from "./fetch";
 
 // Public job-board feeds. Each provider returns the same normalized posting,
-// and a missing board is reported as null rather than an error.
-
-const TIMEOUT_MS = 8000;
+// and a missing board is reported as null rather than an error. These are the
+// providers' documented public endpoints for embedding a company's jobs.
 
 export type Posting = {
   title: string;
@@ -21,10 +22,28 @@ export type Posting = {
 export class BoardError extends Error {}
 
 async function getJson(url: string): Promise<unknown | null> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new BoardError(`HTTP ${res.status}`);
-  return res.json();
+  try {
+    return await fetchJson(url);
+  } catch (err) {
+    if (err instanceof FetchError) throw new BoardError(err.message);
+    throw err;
+  }
+}
+
+/** A provider's name for the company, where its API gives one. */
+export async function boardCompanyName(provider: BoardProvider, slug: string) {
+  try {
+    if (provider === "greenhouse") {
+      const data = (await getJson(`https://boards-api.greenhouse.io/v1/boards/${slug}`)) as { name?: string } | null;
+      if (data?.name) return data.name;
+    }
+  } catch {
+    // Fall back to the slug.
+  }
+  return slug
+    .replace(/[-_.]+/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .trim();
 }
 
 function date(value: unknown) {
@@ -208,23 +227,54 @@ export async function findBoard(name: string, domain: string | null) {
       return { provider, slug, postings };
     }),
   );
-  const found = (await Promise.allSettled(attempts)).flatMap((r) =>
-    r.status === "fulfilled" ? [r.value] : [],
+  const results = await Promise.allSettled(attempts);
+  const found = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  // When every lookup failed for a reason other than "no board here" (the
+  // network or the providers are down), that's not an answer: throw so the
+  // company is looked up again next run instead of being marked as having none.
+  const failures = results.flatMap((r) =>
+    r.status === "rejected" && !(r.reason instanceof Error && r.reason.message === "no board") ? [r.reason] : [],
   );
+  if (!found.length && failures.length === results.length) {
+    throw new BoardError(`Job boards couldn't be reached: ${failures[0] instanceof Error ? failures[0].message : failures[0]}`);
+  }
   return found.sort((a, b) => b.postings.length - a.postings.length)[0] ?? null;
+}
+
+// Big companies list hundreds of roles; keep the matching ones and a sample of the rest.
+const MAX_STORED_POSTINGS = 150;
+const CAREERS_PATHS = ["", "/careers", "/jobs", "/company/careers"];
+
+/**
+ * Reads the company's own website for links to a job board. Used to find a
+ * board without guessing, and to confirm a guessed one belongs to this company.
+ */
+export async function boardsOnSite(domain: string) {
+  for (const path of CAREERS_PATHS) {
+    const page = `https://${domain}${path}`;
+    const html = await getHtml(page);
+    if (!html) continue;
+    const links = findBoardLinks(html);
+    if (links.length) return { page, links };
+  }
+  return null;
 }
 
 export type BoardCheck = {
   provider: BoardProvider;
   openRoles: number;
+  // New postings that fit the profile.
   newSignals: number;
+  closed: number;
 };
 
 /**
- * Fetches the company's board and records postings that match the profile's
- * titles as board_posting signals (keyed by URL, so reruns don't duplicate).
- * Finds a board first if the company has none. Returns null when no board
- * exists. Throws BoardError when the provider fails.
+ * Reads the company's board and records its postings as role signals (keyed
+ * by URL, so reruns don't duplicate). Roles that left the board are marked
+ * closed; roles that come back are reopened. Finds a board first if the
+ * company has none: from its website when the domain is known, else by name.
+ * A board named on the company's own site counts as confirmed. Returns null
+ * when no board exists. Throws BoardError when the provider fails.
  */
 export async function checkCompanyBoard(
   db: Db,
@@ -235,13 +285,27 @@ export async function checkCompanyBoard(
 
   let provider = company.boardProvider;
   let slug = company.boardSlug;
+  let confirmed = company.boardConfirmed;
+  let careersUrl = company.careersUrl;
   let postings: Posting[] | null = null;
 
   if (provider && slug) {
     postings = await PROVIDERS[provider].fetch(slug);
   } else {
-    const found = await findBoard(company.name, company.domain);
-    if (found) ({ provider, slug, postings } = found);
+    const site = company.domain ? await boardsOnSite(company.domain) : null;
+    for (const link of site?.links ?? []) {
+      postings = await PROVIDERS[link.provider].fetch(link.slug);
+      if (postings) {
+        ({ provider, slug } = link);
+        confirmed = true;
+        careersUrl ??= site!.page;
+        break;
+      }
+    }
+    if (!postings) {
+      const found = await findBoard(company.name, company.domain);
+      if (found) ({ provider, slug, postings } = found);
+    }
   }
 
   if (!provider || !slug || !postings) {
@@ -252,13 +316,33 @@ export async function checkCompanyBoard(
     return null;
   }
 
-  const matching = postings.filter(
-    (p) => profile.jobTitles.length === 0 || matchingTitle(p.title, profile.jobTitles),
-  );
+  // A board found by name is confirmed when the company's own site links to it.
+  if (!confirmed && company.domain) {
+    const site = await boardsOnSite(company.domain);
+    if (site?.links.some((l) => l.provider === provider && l.slug.toLowerCase() === slug!.toLowerCase())) {
+      confirmed = true;
+      careersUrl ??= site.page;
+    }
+  }
+
+  const fits = (p: Posting) => matchTitle(p.title, profile).ok;
+  const keep = [...postings.filter(fits), ...postings.filter((p) => !fits(p))].slice(0, MAX_STORED_POSTINGS);
+  const live = new Set(postings.map((p) => p.url));
+  const known = await db.signal.findMany({
+    where: { companyId, type: "board_posting" },
+    select: { id: true, sourceUrl: true, closedAt: true, details: true },
+  });
+  const knownUrls = new Map(known.map((k) => [k.sourceUrl, k]));
+
   let newSignals = 0;
-  for (const p of matching) {
-    const existing = await db.signal.findUnique({ where: { sourceUrl: p.url } });
-    if (existing) continue;
+  for (const p of keep) {
+    const existing = knownUrls.get(p.url);
+    if (existing) {
+      if (existing.closedAt) await db.signal.update({ where: { id: existing.id }, data: { closedAt: null } });
+      continue;
+    }
+    const taken = await db.signal.findUnique({ where: { sourceUrl: p.url }, select: { id: true } });
+    if (taken) continue;
     await db.signal.create({
       data: {
         companyId,
@@ -266,15 +350,30 @@ export async function checkCompanyBoard(
         title: p.title,
         sourceUrl: p.url,
         sourceDate: p.postedAt,
-        details: { location: p.location, remote: p.remote, salary: p.salary, provider },
+        details: { location: p.location, remote: p.remote, salary: p.salary, provider } as Prisma.InputJsonValue,
       },
     });
-    newSignals++;
+    if (fits(p)) newSignals++;
+  }
+
+  // Roles from this board that are no longer listed have closed.
+  const gone = known.filter(
+    (k) => !k.closedAt && !live.has(k.sourceUrl) && (k.details as { provider?: string } | null)?.provider === provider,
+  );
+  if (gone.length) {
+    await db.signal.updateMany({ where: { id: { in: gone.map((g) => g.id) } }, data: { closedAt: new Date() } });
   }
 
   await db.company.update({
     where: { id: companyId },
-    data: { boardProvider: provider, boardSlug: slug, boardCheckedAt: new Date(), openRoles: postings.length },
+    data: {
+      boardProvider: provider,
+      boardSlug: slug,
+      boardConfirmed: confirmed,
+      careersUrl,
+      boardCheckedAt: new Date(),
+      openRoles: postings.length,
+    },
   });
-  return { provider, openRoles: postings.length, newSignals };
+  return { provider, openRoles: postings.length, newSignals, closed: gone.length };
 }

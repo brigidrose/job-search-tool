@@ -33,12 +33,21 @@ export function signalPhrase(signal: SignalItem | null | undefined) {
       return "your recent funding news";
     case "leadership":
       return "your recent leadership hire";
+    case "hn_hiring":
+      return `your ${signal.title} post on Hacker News`;
   }
 }
 
-/** The signal worth mentioning: a matching role first, then the newest funding. */
+const isRole = (s: SignalItem) => s.type === "board_posting" || s.type === "hn_hiring";
+
+/** The signal worth mentioning: an open matching role first, then the newest news or funding. */
 export function primarySignal(signals: SignalItem[]) {
-  return signals.find((s) => s.type === "board_posting") ?? signals[0] ?? null;
+  return (
+    signals.find((s) => isRole(s) && s.matches && !s.closedAt) ??
+    signals.find((s) => !isRole(s)) ??
+    signals.find((s) => isRole(s) && !s.closedAt) ??
+    null
+  );
 }
 
 /** Replaces {{tokens}}; tokens with no value are left visible to fill by hand. */

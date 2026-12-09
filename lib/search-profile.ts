@@ -1,5 +1,7 @@
 // Client-safe search profile types, option lists, and defaults.
 
+import type { ContactRole } from "@/lib/titles";
+
 export type SearchProfile = {
   id: string;
   name: string;
@@ -8,9 +10,14 @@ export type SearchProfile = {
   geographies: string[];
   allowRemote: boolean;
   companyStages: string[];
+  // Seniority levels to match (lib/titles.ts); empty means any.
+  seniority: string[];
+  // Words that hide a role, e.g. "intern" or "contract".
+  excludeWords: string[];
+  // Who usually hires for each kind of role; empty means the defaults.
+  contactRoles: ContactRole[];
   minSalary: number | null;
   maxSalary: number | null;
-  customDorks: string[];
   updatedAt: string;
 };
 
@@ -18,13 +25,15 @@ export type SearchProfileInput = Omit<SearchProfile, "id" | "updatedAt">;
 
 export const JOB_TITLE_OPTIONS = [
   "Product Manager",
-  "PM",
-  "Senior PM",
-  "Lead PM",
-  "TPM",
   "Technical Program Manager",
   "Program Manager",
+  "Chief of Staff",
+  "Product Designer",
+  "Software Engineer",
+  "Data Scientist",
 ];
+
+export const EXCLUDE_WORD_OPTIONS = ["Contract", "Temporary", "Part-time", "Clearance", "Sales"];
 
 export const INDUSTRY_OPTIONS = [
   "AI/ML",
@@ -59,7 +68,7 @@ type GeographyPreset = {
   cities?: string[];
   // True for regions outside the US.
   international?: boolean;
-  // What to put in a Google query; region labels aren't searchable phrases.
+  // Place names that appear in posting locations, e.g. "Atlanta" for the Southeast.
   searchTerms: string[];
 };
 
@@ -116,9 +125,11 @@ export const DEFAULT_PROFILE: SearchProfileInput = {
   geographies: ["Southeast (all states)"],
   allowRemote: true,
   companyStages: ["Series A", "Series B", "Series C", "Growth"],
+  seniority: [],
+  excludeWords: [],
+  contactRoles: [],
   minSalary: null,
   maxSalary: null,
-  customDorks: [],
 };
 
 /** "Series A/B, Remote, Southeast (all states)" for headings. */
