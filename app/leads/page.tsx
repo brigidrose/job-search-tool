@@ -155,6 +155,14 @@ export default function LeadsPage() {
         </div>
       </div>
 
+      {data && !data.lastDiscoverAt && session?.isOwner && (
+        <p className="rounded-[12px] border border-dashed p-3 text-sm">
+          ScoutReach hasn&apos;t read job boards, Hacker News or funding news yet, so only SEC filings show so
+          far. Press <span className="font-medium">Find more</span> to start; each press checks more companies&apos;
+          job boards, and the daily run keeps it going after that.
+        </p>
+      )}
+
       <div className="flex gap-1 overflow-x-auto border-b" role="tablist">
         {TABS.map((t) => (
           <button

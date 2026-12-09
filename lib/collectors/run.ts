@@ -129,8 +129,6 @@ export async function runCollectors({
   budgetMs = 240_000,
 }: { formdDays?: number; budgetMs?: number } = {}): Promise<CollectResult> {
   const deadline = Date.now() + budgetMs;
-  // Leave room for the daily board reads after discovery.
-  const discoveryDeadline = Date.now() + budgetMs * 0.5;
 
   let formd: CollectResult["formd"];
   const formdStarted = new Date();
@@ -149,6 +147,9 @@ export async function runCollectors({
     await record(ownerDb, "formd", formdStarted, { items: 0, errors: [message] });
   }
 
+  // The SEC scan can take much of the budget. Split what's left so discovery
+  // gets time even after a slow scan, with room left for the daily board reads.
+  const discoveryDeadline = Date.now() + Math.max(0, deadline - Date.now()) * 0.6;
   const discovery = await runDiscovery(ownerDb, discoveryDeadline);
   const boards = await checkWatchedBoards(ownerDb, deadline);
   return { formd, discovery, boards };
