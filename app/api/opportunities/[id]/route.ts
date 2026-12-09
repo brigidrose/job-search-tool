@@ -4,7 +4,7 @@ import { handle, InputError, readBody, text, url } from "@/lib/http";
 import { getDb } from "@/lib/session";
 import { isStatus } from "@/lib/types";
 
-// Updates a tracker row: status, role, job link, notes.
+// Updates a tracker row: status, role, job link, notes, follow-up date.
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/opportunities/[id]">) {
   return handle(async () => {
     const { db } = await getDb();
@@ -27,6 +27,14 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/opport
     if (jobUrl !== undefined) data.jobUrl = jobUrl;
     const notes = text(body, "notes", 5000);
     if (notes !== undefined) data.notes = notes;
+    // A follow-up without a message: days from now, or null to clear it.
+    if (body.followUpDays !== undefined) {
+      const days = body.followUpDays === null ? null : Number(body.followUpDays);
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > 60)) {
+        throw new InputError("followUpDays must be 1–60");
+      }
+      data.followUpAt = days === null ? null : new Date(Date.now() + days * 86_400_000);
+    }
 
     await db.opportunity.update({ where: { id }, data });
     return Response.json({ ok: true });

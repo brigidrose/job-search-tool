@@ -25,7 +25,8 @@ export function CollectorStatus() {
           </span>
         ) : (
           <span className="text-muted-foreground">
-            Checked daily. Job boards are checked for companies you&apos;ve saved.
+            Checked daily: SEC filings, Hacker News, funding and leadership news, and the job boards of
+            companies you watch or saved.
           </span>
         )}
       </summary>
@@ -50,14 +51,17 @@ export function CollectorStatus() {
           variant="outline"
           disabled={run.isPending}
           onClick={() => {
-            const id = toast.loading("Checking SEC filings and job boards…");
+            const id = toast.loading("Checking every source…");
             run.mutate(undefined, {
-              onSuccess: (r) =>
+              onSuccess: (r) => {
+                const funded = "leadsAdded" in r.formd ? `${r.formd.leadsAdded} new funded companies, ` : "";
+                const roles = r.discovery.lookups.newRoles + r.boards.newSignals;
                 toast.success(
-                  `${r.formd.leadsAdded} new funded companies, ${r.boards.newSignals} new matching roles` +
+                  `${funded}${r.discovery.lookups.found} new job boards found, ${roles} new matching roles` +
                     (r.boards.unfinished ? ` (${r.boards.unfinished} boards left for the next run)` : ""),
                   { id },
-                ),
+                );
+              },
               onError: (err) => toast.error(err.message, { id }),
             });
           }}

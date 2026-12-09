@@ -1,6 +1,7 @@
 import { ExternalLinkIcon } from "lucide-react";
 import { formatCalendarDate, formatDate, formatMoney } from "@/components/format";
 import { SIGNAL_LABELS, type SignalItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 // Every signal shows where it came from, when its source published it, and
 // when ScoutReach found it, so stale signals never look current.
@@ -9,7 +10,7 @@ export function SignalList({ signals, limit }: { signals: SignalItem[]; limit?: 
   return (
     <ul className="grid gap-1.5 text-sm">
       {shown.map((s) => (
-        <li key={s.id} className="flex flex-wrap items-baseline gap-x-2">
+        <li key={s.id} className={cn("flex flex-wrap items-baseline gap-x-2", s.closedAt && "text-muted-foreground")}>
           <span className="text-xs font-medium text-muted-foreground">{SIGNAL_LABELS[s.type]}</span>
           <a
             href={s.sourceUrl}
@@ -27,7 +28,16 @@ export function SignalList({ signals, limit }: { signals: SignalItem[]; limit?: 
                 ` · ${formatMoney(s.details.totalAmountSold)} sold`}
             </span>
           )}
-          {s.type === "board_posting" && s.details?.location && (
+          {s.closedAt && (
+            <span className="rounded-full border px-1.5 text-xs">closed {formatDate(s.closedAt)}</span>
+          )}
+          {(s.type === "funding" || s.type === "leadership") && s.details?.source && (
+            <span className="text-xs text-muted-foreground">{s.details.source}</span>
+          )}
+          {s.type === "hn_hiring" && s.details?.summary && (
+            <span className="basis-full text-xs text-muted-foreground line-clamp-2">{s.details.summary}</span>
+          )}
+          {(s.type === "board_posting" || s.type === "hn_hiring") && s.details?.location && (
             <span className="text-xs text-muted-foreground">
               {s.details.location}
               {s.details.remote && " · remote"}
@@ -35,7 +45,7 @@ export function SignalList({ signals, limit }: { signals: SignalItem[]; limit?: 
             </span>
           )}
           <span className="text-xs text-muted-foreground">
-            · {s.type === "formd" ? "filed" : "published"}{" "}
+            · {s.type === "formd" ? "filed" : s.type === "hn_hiring" ? "posted" : "published"}{" "}
             {s.sourceDate
               ? s.type === "formd"
                 ? formatCalendarDate(s.sourceDate)

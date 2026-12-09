@@ -29,6 +29,9 @@ export async function POST(request: Request) {
       city: location.city,
       state: location.state,
     });
+    if (!company.discoveredVia) {
+      await db.company.update({ where: { id: company.id }, data: { discoveredVia: "manual" } });
+    }
     if (/\bremote\b/i.test(text(body, "location", 200) ?? "")) {
       await db.company.update({ where: { id: company.id }, data: { remote: true } });
     }

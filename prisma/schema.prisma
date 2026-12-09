@@ -23,6 +23,7 @@ enum SignalType {
   board_posting
   funding
   leadership
+  hn_hiring
 }
 
 enum EmailStatus {
@@ -59,6 +60,12 @@ model Company {
   remote            Boolean        @default(false)
   industry          String?
   firstSeenAt       DateTime       @default(now())
+  // How the company first reached ScoutReach: "formd", "hn", "news",
+  // "watchlist" (added by the user), or "manual". Only public sources are
+  // copied into the visitor demo.
+  discoveredVia     String?
+  // A careers page the user pasted, or one found on the company's site.
+  careersUrl        String?
   // Job board watched by the posting monitor. A guessed board is matched on
   // the company name only, so it may belong to a different company.
   boardProvider     BoardProvider?
@@ -93,6 +100,9 @@ model Signal {
   firstViewedAt DateTime?
   // Type-specific extras, e.g. a posting's location, remote flag, salary.
   details       Json?
+  // Postings only: set when the role disappears from the company's board,
+  // cleared if it comes back.
+  closedAt      DateTime?
 
   @@index([companyId])
   @@index([foundAt])
@@ -121,6 +131,8 @@ model Opportunity {
   notes         String?
   dateFound     DateTime          @default(now())
   dateApplied   DateTime?
+  // A follow-up set without a message, e.g. a week after applying.
+  followUpAt    DateTime?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   outreach      OutreachRecord[]
@@ -216,6 +228,8 @@ model CollectorRun {
 // Singleton for app-wide state.
 model AppState {
   id               Int       @id @default(1)
+  // Last on-demand or scheduled discovery run ("Find more").
+  lastDiscoverAt   DateTime?
   // Today shows leads found after `todaySince`. A visit more than 30 minutes
   // after the last one moves `todaySince` up to that last visit.
   lastTodayVisitAt DateTime?
@@ -241,8 +255,17 @@ model SearchProfile {
   geographies   Json
   allowRemote   Boolean  @default(true)
   companyStages Json
+  // Seniority levels to match, e.g. ["Senior", "Lead"]; empty means any.
+  seniority     Json     @default("[]")
+  // Words that hide a role whatever else it matches, e.g. "intern".
+  excludeWords  Json     @default("[]")
+  // Who usually hires for each kind of role: [{ function, titles: string[] }].
+  // Drives who-to-contact suggestions and which leadership news counts.
+  contactRoles  Json     @default("[]")
   minSalary     Int?
   maxSalary     Int?
+  // No longer shown: Google searches were replaced by reading job boards
+  // directly. Kept so existing data isn't dropped.
   customDorks   Json
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

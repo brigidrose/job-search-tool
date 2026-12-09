@@ -6,6 +6,7 @@ import {
   type SearchProfile,
   type SearchProfileInput,
 } from "@/lib/search-profile";
+import { SENIORITY_LEVELS, type ContactRole } from "@/lib/titles";
 
 const USER_ID = "default";
 const MAX_ITEMS = 40;
@@ -22,9 +23,11 @@ function toProfile(row: Row): SearchProfile {
     geographies: row.geographies as string[],
     allowRemote: row.allowRemote,
     companyStages: row.companyStages as string[],
+    seniority: (row.seniority as string[] | null) ?? [],
+    excludeWords: (row.excludeWords as string[] | null) ?? [],
+    contactRoles: (row.contactRoles as ContactRole[] | null) ?? [],
     minSalary: row.minSalary,
     maxSalary: row.maxSalary,
-    customDorks: row.customDorks as string[],
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -34,9 +37,17 @@ export async function getSearchProfile(db: Db): Promise<SearchProfile> {
   const row = await db.searchProfile.upsert({
     where: { userId: USER_ID },
     update: {},
-    create: { userId: USER_ID, ...DEFAULT_PROFILE },
+    create: { userId: USER_ID, ...toRow(DEFAULT_PROFILE) },
   });
   return toProfile(row);
+}
+
+function toRow(input: SearchProfileInput) {
+  return {
+    ...input,
+    contactRoles: input.contactRoles as unknown as Prisma.InputJsonValue,
+    customDorks: [],
+  };
 }
 
 /** Looks a profile up by id; "default" (or no id) means the user's profile. */
@@ -60,6 +71,17 @@ function stringList(value: unknown, field: string): string[] {
     }
   }
   return out.slice(0, MAX_ITEMS);
+}
+
+function contactRoles(value: unknown): ContactRole[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error("contactRoles must be a list");
+  return value.slice(0, 20).flatMap((r) => {
+    if (!r || typeof r !== "object") return [];
+    const fn = typeof r.function === "string" ? r.function.trim().slice(0, 60) : "";
+    const titles = stringList(Array.isArray(r.titles) ? r.titles : [], "contactRoles titles").slice(0, 12);
+    return fn && titles.length ? [{ function: fn, titles }] : [];
+  });
 }
 
 function salary(value: unknown, field: string): number | null {
@@ -96,9 +118,13 @@ export function parseProfileInput(body: unknown): SearchProfileInput {
       b.allowRemote === true ||
       geographies.some((g) => g.toLowerCase() === REMOTE.toLowerCase()),
     companyStages: stringList(b.companyStages ?? [], "companyStages"),
+    seniority: stringList(b.seniority ?? [], "seniority").filter((s) =>
+      (SENIORITY_LEVELS as readonly string[]).includes(s),
+    ),
+    excludeWords: stringList(b.excludeWords ?? [], "excludeWords"),
+    contactRoles: contactRoles(b.contactRoles),
     minSalary,
     maxSalary,
-    customDorks: stringList(b.customDorks ?? [], "customDorks"),
   };
 }
 
@@ -108,8 +134,8 @@ export async function saveSearchProfile(
 ): Promise<SearchProfile> {
   const row = await db.searchProfile.upsert({
     where: { userId: USER_ID },
-    update: input,
-    create: { userId: USER_ID, ...input },
+    update: { ...input, contactRoles: input.contactRoles as unknown as Prisma.InputJsonValue },
+    create: { userId: USER_ID, ...toRow(input) },
   });
   return toProfile(row);
 }

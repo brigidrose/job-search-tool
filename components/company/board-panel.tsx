@@ -21,14 +21,18 @@ const PROVIDERS = [
 ];
 
 /**
- * The company's job board and the postings on it that match the profile.
- * A board found by name is only a guess until confirmed here.
+ * The company's job board: roles that match the profile first, then the
+ * rest folded away, then roles that have closed. A board found by name is
+ * only a guess until confirmed here.
  */
 export function BoardPanel({ company, postings }: { company: CompanySummary; postings: SignalItem[] }) {
   const check = useCheckBoard(company.id);
   const update = useUpdateCompany(company.id);
   const [editing, setEditing] = useState(false);
   const label = PROVIDERS.find((p) => p.value === company.boardProvider)?.label;
+  const matching = postings.filter((s) => s.matches && !s.closedAt);
+  const other = postings.filter((s) => !s.matches && !s.closedAt);
+  const closed = postings.filter((s) => s.closedAt);
 
   function runCheck() {
     check.mutate(undefined, {
@@ -82,10 +86,40 @@ export function BoardPanel({ company, postings }: { company: CompanySummary; pos
           </p>
         )}
 
-        {postings.length > 0 ? (
-          <SignalList signals={postings} />
+        {matching.length > 0 ? (
+          <SignalList signals={matching} />
         ) : (
-          company.boardProvider && <p className="text-muted-foreground">No open roles match your profile&apos;s titles.</p>
+          (company.boardProvider || other.length > 0) && (
+            <p className="text-muted-foreground">No open roles match your profile&apos;s titles.</p>
+          )
+        )}
+        {other.length > 0 && (
+          <details className="grid gap-2">
+            <summary className="cursor-pointer text-muted-foreground">
+              Other roles here ({other.length})
+            </summary>
+            <div className="mt-2">
+              <SignalList signals={other} />
+            </div>
+          </details>
+        )}
+        {closed.length > 0 && (
+          <details className="grid gap-2">
+            <summary className="cursor-pointer text-muted-foreground">Closed roles ({closed.length})</summary>
+            <div className="mt-2">
+              <SignalList signals={closed} />
+            </div>
+          </details>
+        )}
+        {company.careersUrl && (
+          <a
+            href={company.careersUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex w-fit items-center gap-1 text-muted-foreground underline underline-offset-4"
+          >
+            Careers page <ExternalLinkIcon className="size-3" aria-hidden />
+          </a>
         )}
 
         <div className="flex flex-wrap gap-2">

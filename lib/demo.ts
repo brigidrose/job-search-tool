@@ -6,10 +6,12 @@ import { getSearchProfile } from "@/lib/search-profile-server";
 import type { CompanyResearch, Status } from "@/lib/types";
 
 // The visitor demo: a separate copy of the tables holding fictional sample
-// companies plus the real, public Form D companies. Visitors can edit it
-// freely; it is rebuilt from scratch every hour so nothing they do lasts.
-// Nothing the owner has done is copied: no saved leads, notes, contacts the
-// owner added, research, or job boards.
+// companies plus the real companies ScoutReach found on its own (Form D
+// filings, Hacker News, funding and leadership news) with their public
+// signals. Visitors can edit it freely; it is rebuilt from scratch every hour
+// so nothing they do lasts. Nothing the owner has done is copied: no saved or
+// skipped leads, companies they added or applied to, notes, contacts they
+// added, research, or job boards on companies they triaged.
 
 export const DEMO_RESET_MINUTES = 60;
 // Limits that keep a shared public sandbox from being filled up or used to
@@ -18,6 +20,7 @@ export const DEMO_MAX_OPPORTUNITIES = 60;
 export const DEMO_MAX_RESEARCH_PER_HOUR = 30;
 
 const DAY = 86_400_000;
+const DISCOVERED_ON_ITS_OWN = ["formd", "hn", "news"];
 
 type Sample = {
   name: string;
@@ -27,6 +30,12 @@ type Sample = {
   remote: boolean;
   stage: string;
   role: { title: string; location: string; remote: boolean; daysAgo: number; salary?: string };
+  // Postings that don't fit the profile, shown folded under "Other roles here".
+  otherRoles?: string[];
+  // A matching role that has since come down.
+  closedRole?: string;
+  // News and Hacker News signals.
+  news?: { type: "funding" | "leadership" | "hn_hiring"; title: string; daysAgo: number; source?: string }[];
   contact: { name: string; title: string; verified: boolean };
   // How far the sample lead has gone; null = still in the feed.
   progress:
@@ -35,6 +44,8 @@ type Sample = {
     | {
         status: Status;
         outreach: { daysAgo: number; replied?: boolean; followUpInDays?: number }[];
+        // Follow-up set after applying (negative = already due).
+        followUpInDays?: number;
       };
   headline?: string;
 };
@@ -55,6 +66,16 @@ const SAMPLES: Sample[] = [
       daysAgo: 12,
       salary: "USD 165,000–190,000 per year",
     },
+    otherRoles: ["Senior Software Engineer, Platform", "Clinical Operations Lead", "Product Marketing Manager"],
+    closedRole: "Product Manager, Patient Experience",
+    news: [
+      {
+        type: "funding",
+        title: "Northlight Health raises $28M Series B to expand remote monitoring",
+        daysAgo: 20,
+        source: "Sample news",
+      },
+    ],
     contact: { name: "Dana Whitfield", title: "VP of Product", verified: true },
     progress: { status: "interview", outreach: [{ daysAgo: 10, replied: true }] },
     headline: "Northlight Health raises $28M Series B to expand remote monitoring",
@@ -67,8 +88,16 @@ const SAMPLES: Sample[] = [
     remote: true,
     stage: "Series A",
     role: { title: "Technical Program Manager", location: "Remote, US", remote: true, daysAgo: 6 },
+    news: [
+      {
+        type: "hn_hiring",
+        title: "Tidewater Robotics | Technical Program Manager | Remote (US)",
+        daysAgo: 7,
+        source: "Hacker News: Who is hiring?",
+      },
+    ],
     contact: { name: "Marcus Oyelaran", title: "VP of Engineering", verified: false },
-    progress: { status: "outreach_sent", outreach: [{ daysAgo: 5, followUpInDays: 2 }] },
+    progress: { status: "outreach_sent", outreach: [{ daysAgo: 8, followUpInDays: -1 }] },
   },
   {
     name: "Cobalt Ledger",
@@ -78,8 +107,9 @@ const SAMPLES: Sample[] = [
     remote: false,
     stage: "Series C",
     role: { title: "Product Manager, Payments", location: "New York, NY", remote: false, daysAgo: 8 },
+    otherRoles: ["Staff Software Engineer, Ledger", "Compliance Analyst"],
     contact: { name: "Priya Raman", title: "Head of Product", verified: false },
-    progress: { status: "applied", outreach: [] },
+    progress: { status: "applied", outreach: [], followUpInDays: -1 },
   },
   {
     name: "Brightloop Learning",
@@ -111,8 +141,31 @@ const SAMPLES: Sample[] = [
     remote: false,
     stage: "Series A",
     role: { title: "Program Manager, Operations", location: "Chicago, IL", remote: false, daysAgo: 1 },
+    news: [
+      {
+        type: "leadership",
+        title: "Fernway Logistics names former Flexport executive as new COO",
+        daysAgo: 2,
+        source: "Sample news",
+      },
+    ],
     contact: { name: "Tom Bellamy", title: "COO", verified: false },
     progress: null,
+  },
+  {
+    name: "Lumen Grid",
+    domain: "lumen-grid.example",
+    city: "Austin",
+    state: "TX",
+    remote: true,
+    stage: "Seed",
+    role: { title: "Product Manager, Energy Platform", location: "Remote, US", remote: true, daysAgo: 3 },
+    otherRoles: ["Founding Engineer"],
+    news: [
+      { type: "funding", title: "Lumen Grid raises $6M seed for grid storage software", daysAgo: 5, source: "Sample news" },
+    ],
+    contact: { name: "Rafael Ortiz", title: "CEO and Co-founder", verified: false },
+    progress: { status: "found", outreach: [] },
   },
   {
     name: "Quillstack",
@@ -159,18 +212,23 @@ function sampleResearch(s: Sample, now: Date): CompanyResearch {
 export async function resetDemo() {
   const now = new Date();
 
-  // Public Form D data from the owner's copy: filings, their companies, and
-  // the executives named on them.
-  const [leads, scanDays, formdSignals] = await Promise.all([
-    ownerDb.formDLead.findMany({ where: { companyId: { not: null } } }),
+  // Public data from the owner's copy: companies ScoutReach found on its own,
+  // their filings and public signals, and the executives named on filings.
+  // Companies the owner added, watched or applied to stay out.
+  const companies = await ownerDb.company.findMany({
+    where: { discoveredVia: { in: DISCOVERED_ON_ITS_OWN } },
+    include: { opportunity: { select: { id: true } } },
+  });
+  const companyIds = companies.map((c) => c.id);
+  // A job board the owner may have set by hand on a lead they triaged stays out.
+  const triaged = new Set(companies.filter((c) => c.opportunity).map((c) => c.id));
+  const [leads, scanDays, signals, formdContacts] = await Promise.all([
+    ownerDb.formDLead.findMany({ where: { companyId: { in: companyIds } } }),
     ownerDb.formDScanDay.findMany(),
-    ownerDb.signal.findMany({ where: { type: "formd" } }),
-  ]);
-  const companyIds = [...new Set(formdSignals.map((s) => s.companyId))];
-  const [companies, formdContacts] = await Promise.all([
-    ownerDb.company.findMany({ where: { id: { in: companyIds } } }),
+    ownerDb.signal.findMany({ where: { companyId: { in: companyIds } } }),
     ownerDb.contact.findMany({ where: { companyId: { in: companyIds }, source: "form_d" } }),
   ]);
+  const publicSignals = signals.filter((s) => s.type !== "board_posting" || !triaged.has(s.companyId));
   // The filing's own guessed domain, not anything the owner typed in.
   const filingDomain = new Map(leads.map((l) => [l.companyId, l.guessedDomain]));
 
@@ -187,7 +245,8 @@ export async function resetDemo() {
     demoDb.appState.deleteMany(),
     demoDb.company.createMany({
       data: companies.map((c) => {
-        const domain = filingDomain.get(c.id) ?? null;
+        const domain = filingDomain.get(c.id) ?? (c.discoveredVia === "formd" ? null : c.domain);
+        const board = !triaged.has(c.id) && c.boardProvider && c.boardSlug;
         return {
           id: c.id,
           name: c.name,
@@ -195,16 +254,28 @@ export async function resetDemo() {
           domain,
           mailDomainOk: domain ? true : null,
           stage: c.stage,
-          stageIsEstimate: true,
+          stageIsEstimate: c.stageIsEstimate,
           city: c.city,
           state: c.state,
+          remote: c.remote,
           industry: c.industry,
           firstSeenAt: c.firstSeenAt,
+          discoveredVia: c.discoveredVia,
+          ...(board
+            ? {
+                boardProvider: c.boardProvider,
+                boardSlug: c.boardSlug,
+                boardConfirmed: c.boardConfirmed,
+                boardCheckedAt: c.boardCheckedAt,
+                openRoles: c.openRoles,
+                careersUrl: c.careersUrl,
+              }
+            : {}),
         };
       }),
     }),
     demoDb.signal.createMany({
-      data: formdSignals.map((s) => ({
+      data: publicSignals.map((s) => ({
         ...s,
         firstViewedAt: null,
         details: s.details as Prisma.InputJsonValue,
@@ -257,8 +328,9 @@ async function seedSamples(db: Db, now: Date) {
         city: s.city,
         state: s.state,
         remote: s.remote,
-        openRoles: 3,
+        openRoles: 1 + (s.otherRoles?.length ?? 0),
         firstSeenAt: posted,
+        discoveredVia: "sample",
         research: sampleResearch(s, now) as unknown as Prisma.InputJsonValue,
         // Backdated so samples don't count toward the hourly research limit.
         researchFetchedAt: posted,
@@ -280,6 +352,53 @@ async function seedSamples(db: Db, now: Date) {
         },
       },
     });
+    for (const [i, title] of (s.otherRoles ?? []).entries()) {
+      await db.signal.create({
+        data: {
+          companyId: company.id,
+          type: "board_posting",
+          title,
+          sourceUrl: `https://example.com/jobs/${company.normalizedName}/${i + 1}`,
+          sourceDate: posted,
+          foundAt: posted,
+          details: { location: s.role.location, remote: s.role.remote, salary: null, provider: "greenhouse" },
+        },
+      });
+    }
+    if (s.closedRole) {
+      const opened = new Date(posted.getTime() - 30 * DAY);
+      await db.signal.create({
+        data: {
+          companyId: company.id,
+          type: "board_posting",
+          title: s.closedRole,
+          sourceUrl: `https://example.com/jobs/${company.normalizedName}/closed`,
+          sourceDate: opened,
+          foundAt: opened,
+          closedAt: new Date(now.getTime() - 4 * DAY),
+          details: { location: s.role.location, remote: s.role.remote, salary: null, provider: "greenhouse" },
+        },
+      });
+    }
+    for (const [i, n] of (s.news ?? []).entries()) {
+      const at = new Date(now.getTime() - n.daysAgo * DAY);
+      await db.signal.create({
+        data: {
+          companyId: company.id,
+          type: n.type,
+          title: n.title,
+          sourceUrl: `https://example.com/news/${company.normalizedName}/${i + 1}`,
+          sourceDate: at,
+          foundAt: at,
+          details: {
+            source: n.source ?? null,
+            ...(n.type === "hn_hiring"
+              ? { summary: "Sample post: we're hiring our first TPM to run robot fleet launches.", location: s.role.location, remote: s.role.remote }
+              : {}),
+          },
+        },
+      });
+    }
     const contact = await db.contact.create({
       data: {
         companyId: company.id,
@@ -305,6 +424,8 @@ async function seedSamples(db: Db, now: Date) {
         savedAt: posted,
         dateFound: posted,
         dateApplied: ["applied", "interview", "rejected"].includes(s.progress.status) ? posted : null,
+        followUpAt:
+          s.progress.followUpInDays !== undefined ? new Date(now.getTime() + s.progress.followUpInDays * DAY) : null,
       },
     });
     for (const o of s.progress.outreach) {

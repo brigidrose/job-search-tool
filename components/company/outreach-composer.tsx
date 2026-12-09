@@ -12,10 +12,15 @@ import { useLogOutreach, useTemplates } from "@/lib/api";
 import { fillTemplate, firstName, primarySignal, signalPhrase } from "@/lib/template-fields";
 import type { Channel, CompanyDetail, ContactItem, Template } from "@/lib/types";
 
-function defaultTemplate(templates: Template[], hasRole: boolean) {
-  // Funded companies with no roles yet get the network-first template.
-  const preferred = hasRole ? "Cold outreach" : "Congratulate";
-  return templates.find((t) => t.name.startsWith(preferred)) ?? templates[0];
+function defaultTemplate(templates: Template[], hasRole: boolean, applied: boolean) {
+  // After applying: a note to the hiring manager. Funded companies with no
+  // roles yet get the network-first template.
+  const preferred = applied ? ["Note after applying", "Follow-up after applying"] : [hasRole ? "Cold outreach" : "Congratulate"];
+  for (const name of preferred) {
+    const match = templates.find((t) => t.name.startsWith(name));
+    if (match) return match;
+  }
+  return templates[0];
 }
 
 function defaultContact(contacts: ContactItem[]) {
@@ -37,7 +42,8 @@ export function OutreachComposer({ detail }: { detail: CompanyDetail }) {
   const log = useLogOutreach();
   const { lead, contacts, tracker } = detail;
   const signal = primarySignal(lead.signals);
-  const hasRole = lead.signals.some((s) => s.type === "board_posting");
+  const hasRole = !!lead.bestRole;
+  const applied = tracker?.status === "applied" && !detail.outreach.length;
 
   const [contactId, setContactId] = useState<string | null>(() => defaultContact(contacts)?.id ?? null);
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -47,7 +53,7 @@ export function OutreachComposer({ detail }: { detail: CompanyDetail }) {
   const [followUpDays, setFollowUpDays] = useState(7);
 
   if (!templates) return null;
-  const template = templates.find((t) => t.id === templateId) ?? defaultTemplate(templates, hasRole);
+  const template = templates.find((t) => t.id === templateId) ?? defaultTemplate(templates, hasRole, applied);
   const contact = contacts.find((c) => c.id === contactId) ?? null;
 
   const fields = {
@@ -55,7 +61,7 @@ export function OutreachComposer({ detail }: { detail: CompanyDetail }) {
     role:
       tracker?.roleTitle ??
       tracker?.snapshot?.title ??
-      lead.signals.find((s) => s.type === "board_posting")?.title ??
+      lead.bestRole?.title ??
       "",
     contact: firstName(contact?.name),
     signal: signalPhrase(signal),

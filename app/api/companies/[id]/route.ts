@@ -3,7 +3,7 @@ import type { BoardProvider, Prisma } from "@/app/generated/prisma/client";
 import { PROVIDER_KEYS } from "@/lib/collectors/boards";
 import { checkMailDomain, cleanDomain } from "@/lib/companies";
 import { handle, InputError, readBody, text } from "@/lib/http";
-import { leadInclude, loadTrackerRow, outreachInclude, toLeadRow, toOutreachItem } from "@/lib/leads";
+import { leadInclude, loadNudges, loadTrackerRow, outreachInclude, toLeadRow, toOutreachItem } from "@/lib/leads";
 import { getSearchProfile } from "@/lib/search-profile-server";
 import { getDb } from "@/lib/session";
 import type { CompanyDetail, CompanyResearch, ContactItem } from "@/lib/types";
@@ -42,7 +42,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/compani
 
   const lead = company.formDLeads[0];
   const detail: CompanyDetail = {
-    lead: toLeadRow(company, profile, null),
+    lead: toLeadRow(company, profile, { full: true, nudges: await loadNudges(db) }),
     contacts: company.contacts.map(
       (c): ContactItem => ({
         id: c.id,

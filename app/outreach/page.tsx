@@ -49,7 +49,7 @@ function Tracker() {
     return (
       <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
         Nothing saved yet. Save leads from{" "}
-        <Link href="/signals" className="underline underline-offset-4">
+        <Link href="/leads" className="underline underline-offset-4">
           Signals
         </Link>{" "}
         or add a company.

@@ -57,9 +57,14 @@ export async function POST(request: Request) {
       },
       include: outreachInclude,
     });
-    if (opp.status === "found" || opp.status === "applied") {
-      await db.opportunity.update({ where: { id: opp.id }, data: { status: "outreach_sent" } });
-    }
+    // A message replaces any follow-up set after applying.
+    await db.opportunity.update({
+      where: { id: opp.id },
+      data: {
+        followUpAt: null,
+        ...(opp.status === "found" || opp.status === "applied" ? { status: "outreach_sent" as const } : {}),
+      },
+    });
     return Response.json(toOutreachItem(record), { status: 201 });
   });
 }
