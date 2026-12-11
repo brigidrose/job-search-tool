@@ -62,7 +62,9 @@ export async function POST(request: Request) {
       where: { id: opp.id },
       data: {
         followUpAt: null,
-        ...(opp.status === "found" || opp.status === "applied" ? { status: "outreach_sent" as const } : {}),
+        ...(opp.status === "found" || opp.status === "applied"
+          ? { status: "outreach_sent" as const, statusChangedAt: new Date() }
+          : {}),
       },
     });
     return Response.json(toOutreachItem(record), { status: 201 });

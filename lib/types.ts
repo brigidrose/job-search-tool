@@ -93,7 +93,7 @@ export type CompanySummary = {
   discoveredVia: string | null;
 };
 
-export type TriageState = "new" | "saved" | "skipped" | "snoozed";
+export type TriageState = "new" | "saved" | "skipped";
 
 export type RoleSummary = {
   title: string;
@@ -120,7 +120,7 @@ export type LeadRow = {
   signals: SignalItem[];
   labels: string[];
   fit: FitScore;
-  triage: { state: TriageState; skippedReason: string | null; snoozedUntil: string | null };
+  triage: { state: TriageState; skippedReason: string | null };
   contactCount: number;
   // The open role that fits the profile best, and how many other open roles.
   bestRole: RoleSummary | null;
@@ -178,6 +178,8 @@ export type TrackerRow = {
   outreachCount: number;
   lastOutreachAt: string | null;
   nextFollowUpAt: string | null;
+  // The latest save, application, status change, message or reply.
+  lastUpdate: { at: string; text: string } | null;
 };
 
 export type OutreachItem = {

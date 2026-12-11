@@ -81,6 +81,7 @@ model Company {
   signals           Signal[]
   contacts          Contact[]
   opportunity       Opportunity?
+  activity          Activity[]
   formDLeads        FormDLead[]
 }
 
@@ -133,6 +134,8 @@ model Opportunity {
   dateApplied   DateTime?
   // A follow-up set without a message, e.g. a week after applying.
   followUpAt    DateTime?
+  // When the status last changed, by hand or by logging a message or reply.
+  statusChangedAt DateTime?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   outreach      OutreachRecord[]
@@ -281,6 +284,19 @@ model DemoState {
 model LoginAttempt {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Status changes made by hand ("You marked Acme as Interview"), for Today's
+// "This week" list. Saves, applications, messages and replies come from
+// their own dates instead.
+model Activity {
+  id        String            @id @default(cuid())
+  companyId String
+  company   Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  status    OpportunityStatus
+  createdAt DateTime          @default(now())
 
   @@index([createdAt])
 }

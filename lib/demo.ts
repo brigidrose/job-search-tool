@@ -233,6 +233,7 @@ export async function resetDemo() {
   const filingDomain = new Map(leads.map((l) => [l.companyId, l.guessedDomain]));
 
   await demoDb.$transaction([
+    demoDb.activity.deleteMany(),
     demoDb.outreachRecord.deleteMany(),
     demoDb.opportunity.deleteMany(),
     demoDb.contact.deleteMany(),
@@ -428,6 +429,12 @@ async function seedSamples(db: Db, now: Date) {
           s.progress.followUpInDays !== undefined ? new Date(now.getTime() + s.progress.followUpInDays * DAY) : null,
       },
     });
+    // The interview sample was marked by hand two days ago, so Today's week shows a status change.
+    if (s.progress.status === "interview") {
+      const markedAt = new Date(now.getTime() - 2 * DAY);
+      await db.opportunity.update({ where: { id: opp.id }, data: { statusChangedAt: markedAt } });
+      await db.activity.create({ data: { companyId: company.id, status: "interview", createdAt: markedAt } });
+    }
     for (const o of s.progress.outreach) {
       const sentAt = new Date(now.getTime() - o.daysAgo * DAY);
       await db.outreachRecord.create({

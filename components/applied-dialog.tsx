@@ -15,7 +15,7 @@ import { usePreviewApplied, useRecordApplied, useTemplates, type AppliedResult }
 import { fillTemplate, firstName } from "@/lib/template-fields";
 import { linkedinPeopleSearch } from "@/lib/titles";
 
-const FOLLOW_UP_DAYS = 7;
+const FOLLOW_UP_DAYS = 3;
 
 /**
  * "I just applied": paste the job link, check what ScoutReach read from it,

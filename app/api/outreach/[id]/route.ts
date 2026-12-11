@@ -34,7 +34,10 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/outrea
     await db.outreachRecord.update({ where: { id }, data });
     const status = record.opportunity.status;
     if (body.responded === true && ["found", "applied", "outreach_sent", "no_response"].includes(status)) {
-      await db.opportunity.update({ where: { id: record.opportunityId }, data: { status: "response" } });
+      await db.opportunity.update({
+        where: { id: record.opportunityId },
+        data: { status: "response", statusChangedAt: new Date() },
+      });
     }
     return Response.json({ ok: true });
   });

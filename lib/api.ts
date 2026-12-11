@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AppliedPreview } from "@/lib/applied";
 import type { DiscoverResult } from "@/lib/collectors/discover";
 import type { CollectResult } from "@/lib/collectors/run";
-import type { TodayContact, TodayFollowUp } from "@/lib/leads";
+import type { TodayActivity, TodayReminder, WeekSummary } from "@/lib/leads";
 import type { SkipNudges } from "@/lib/scoring";
 import type { SearchProfile, SearchProfileInput } from "@/lib/search-profile";
 import type {
@@ -65,10 +65,14 @@ export function useLeads() {
 
 export type TodayData = {
   since: string;
+  lastDiscoverAt: string | null;
   newLeads: LeadRow[];
   moreNewLeads: number;
-  contacts: TodayContact[];
-  followUps: TodayFollowUp[];
+  reminders: TodayReminder[];
+  moreReminders: number;
+  activity: TodayActivity[];
+  moreActivity: number;
+  week: WeekSummary;
 };
 
 export function useToday() {
@@ -131,7 +135,6 @@ export function useRecordApplied() {
 export type TriageInput =
   | { action: "save" }
   | { action: "skip"; reason?: string }
-  | { action: "snooze"; days: number }
   | { action: "restore" };
 
 export function useTriage() {

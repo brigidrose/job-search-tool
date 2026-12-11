@@ -8,17 +8,18 @@ import { AddCompanyDialog } from "@/components/add-company-dialog";
 import { AppliedDialog } from "@/components/applied-dialog";
 import { CollectorStatus } from "@/components/collector-status";
 import { relativeDay } from "@/components/format";
+import { discoverToast } from "@/components/leads/check-for-leads";
 import { LeadRow } from "@/components/leads/lead-row";
 import { WatchDialog } from "@/components/watch-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useDiscover, useLeads, useSearchProfile, useSession, type DiscoverSummary } from "@/lib/api";
+import { useDiscover, useLeads, useSearchProfile, useSession } from "@/lib/api";
 import { summarizeProfile } from "@/lib/search-profile";
 import { cn } from "@/lib/utils";
 import type { LeadRow as Lead, LeadTags } from "@/lib/types";
 
 type Tab = "strong" | "new" | "saved" | "all";
-type AllState = "review" | "snoozed" | "skipped" | "archived";
+type AllState = "review" | "skipped" | "archived";
 
 const TABS: { value: Tab; label: string; empty: string }[] = [
   { value: "strong", label: "Strong matches", empty: "No strong matches to review right now." },
@@ -29,7 +30,6 @@ const TABS: { value: Tab; label: string; empty: string }[] = [
 
 const ALL_STATES: { value: AllState; label: string }[] = [
   { value: "review", label: "To review" },
-  { value: "snoozed", label: "Snoozed" },
   { value: "skipped", label: "Skipped" },
   { value: "archived", label: "Archived" },
 ];
@@ -62,17 +62,6 @@ function inTab(lead: Lead, tab: Tab, allState: AllState) {
 
 // Rendering every lead at once gets slow; show more on request.
 const PAGE = 40;
-
-function discoverToast(r: DiscoverSummary) {
-  const d = r.discovery;
-  const parts = [
-    "kept" in d.hn ? `${d.hn.kept} from Hacker News` : null,
-    "funding" in d.news ? `${d.news.funding + d.news.leadership} from the news` : null,
-    `${d.lookups.found} new job boards found`,
-    `${d.lookups.newRoles + r.boards.newSignals} new matching roles`,
-  ].filter(Boolean);
-  return parts.join(", ");
-}
 
 export default function LeadsPage() {
   const [tab, setTab] = useState<Tab>("strong");

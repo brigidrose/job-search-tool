@@ -20,7 +20,7 @@ export type AppliedPreview = {
   source: "board" | "page" | "link";
 };
 
-const DEFAULT_FOLLOW_UP_DAYS = 7;
+const DEFAULT_FOLLOW_UP_DAYS = 3;
 
 function meta(html: string, property: string) {
   const m =
@@ -120,7 +120,7 @@ export async function recordApplied(db: Db, input: AppliedInput, profile: Search
     data: {
       roleTitle: input.roleTitle ?? opp.roleTitle,
       jobUrl: input.jobUrl,
-      status: ["found", "applied"].includes(opp.status) ? "applied" : opp.status,
+      ...(opp.status === "found" ? { status: "applied" as const, statusChangedAt: now } : {}),
       dateApplied: opp.dateApplied ?? now,
       followUpAt: days ? new Date(now.getTime() + days * 86_400_000) : null,
     },
