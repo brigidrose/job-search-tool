@@ -1,6 +1,8 @@
 "use client";
 
 import { MessageSquarePlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,11 +20,13 @@ const KINDS: { value: FeedbackInput["kind"]; label: string; hint: string }[] = [
 
 /**
  * A Feedback button on every page, for the signed-in owner only. The note,
- * its type and the page it was sent from become a GitHub issue.
+ * its type and the page it was sent from are saved to the owner's database
+ * and listed on the Feedback page.
  */
 export function FeedbackButton() {
   const { data: session } = useSession();
   const send = useSendFeedback();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<FeedbackInput["kind"]>("bug");
   const [note, setNote] = useState("");
@@ -36,7 +40,7 @@ export function FeedbackButton() {
     if (!note.trim() || send.isPending) return;
     setError(null);
     try {
-      const issue = await send.mutateAsync({
+      await send.mutateAsync({
         kind,
         note: note.trim(),
         page,
@@ -44,12 +48,11 @@ export function FeedbackButton() {
       });
       setOpen(false);
       setNote("");
-      toast.success("Feedback sent", {
-        description: `Saved as note #${issue.number} for Claude to pick up.`,
-        action: { label: "View", onClick: () => window.open(issue.url, "_blank", "noopener") },
+      toast.success("Feedback saved", {
+        action: { label: "See notes", onClick: () => router.push("/feedback") },
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't send it");
+      setError(err instanceof Error ? err.message : "Couldn't save it. Your note is still here.");
     }
   }
 
@@ -122,13 +125,17 @@ export function FeedbackButton() {
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            Sent from <code className="font-mono">{page || "/"}</code>. It&apos;s saved as an issue on
-            GitHub for Claude to pick up.
+            Saved with the page you&apos;re on, <code className="font-mono">{page || "/"}</code>. Only
+            you can see it, on{" "}
+            <Link href="/feedback" onClick={() => setOpen(false)} className="underline underline-offset-4">
+              your feedback notes
+            </Link>
+            .
           </p>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="submit" disabled={!note.trim() || send.isPending}>
-              {send.isPending ? "Sending…" : "Send"}
+              {send.isPending ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>
         </form>

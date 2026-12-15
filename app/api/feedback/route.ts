@@ -1,41 +1,31 @@
-import { createFeedbackIssue, FEEDBACK_KINDS, feedbackConfig, type FeedbackKind } from "@/lib/feedback";
+import { isFeedbackKind, toFeedbackItem } from "@/lib/feedback";
+import { ownerDb } from "@/lib/db";
 import { errorJson, handle, InputError, readBody, requiredText, text } from "@/lib/http";
 import { isOwner } from "@/lib/session";
 
-// The feedback button: turns the owner's note into a GitHub issue. Owner only,
-// since the issue goes to a real repository and the site has a public demo.
+// The Feedback button. Owner only: notes go to the owner's database and are
+// never shown to demo visitors.
+
+const NOT_OWNER = "Feedback is only for the site's owner.";
+
+export async function GET() {
+  if (!(await isOwner())) return errorJson(NOT_OWNER, 403);
+  const rows = await ownerDb.feedback.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
+  return Response.json(rows.map(toFeedbackItem));
+}
+
 export async function POST(request: Request) {
   return handle(async () => {
-    if (!(await isOwner())) return errorJson("Feedback is only for the site's owner.", 403);
-
-    const config = feedbackConfig();
-    if (!config) {
-      return errorJson(
-        "Feedback isn't connected to GitHub yet: GITHUB_FEEDBACK_TOKEN isn't set on the server.",
-        503,
-      );
-    }
-
+    if (!(await isOwner())) return errorJson(NOT_OWNER, 403);
     const body = await readBody(request);
     if (!body) throw new InputError("Expected a JSON body");
-    const kind = body.kind;
-    if (typeof kind !== "string" || !(kind in FEEDBACK_KINDS)) {
-      throw new InputError("Pick bug, feature or design");
-    }
+    if (!isFeedbackKind(body.kind)) throw new InputError("Pick bug, feature or design");
     const note = requiredText(body, "note", 5000);
     const page = requiredText(body, "page", 500);
     if (!page.startsWith("/")) throw new InputError("page must be a path on this site");
     const screen = text(body, "screen", 40) ?? null;
 
-    try {
-      const issue = await createFeedbackIssue(
-        { kind: kind as FeedbackKind, note, page, screen },
-        config,
-      );
-      return Response.json(issue, { status: 201 });
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : "unknown error";
-      return errorJson(`Couldn't send it to GitHub (${reason}). Your note is still in the box.`, 502);
-    }
+    const row = await ownerDb.feedback.create({ data: { kind: body.kind, note, page, screen } });
+    return Response.json(toFeedbackItem(row), { status: 201 });
   });
 }

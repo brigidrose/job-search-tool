@@ -27,6 +27,7 @@ With no `APP_PASSWORD` set, local development skips sign-in and shows your own d
 | `/templates` | Template editor and library, previewed with a tracked company's real data. |
 | `/settings/profile` | Titles, seniority, never-show words, who hires for your roles, industries, geography, stage, salary. |
 | `/about` | Case study for visitors, linked from the demo banner. |
+| `/feedback` | Owner only: notes left with the Feedback button (bottom right of every page). Mark them done, or copy the open ones as text to paste into a chat with Claude. |
 
 Old addresses redirect: `/` → Today, `/signals` and `/form-d` → Leads, `/opportunities/[id]` → that company's page.
 
@@ -95,8 +96,7 @@ The two live in separate Postgres schemas (`public` and `demo`), and every query
 2. In **Storage**, add a Postgres database (Prisma Postgres or Neon). It must provide a direct `postgres://` URL as `DATABASE_URL` (or `POSTGRES_URL`).
 3. In **Settings → Environment Variables**, add `APP_PASSWORD`, `CRON_SECRET` (any long random string), and `SEC_USER_AGENT`.
 4. Deploy. `vercel-build` applies migrations to both schemas, then builds.
-5. Optional: for the Feedback button, add `GITHUB_FEEDBACK_TOKEN`, a fine-grained GitHub token with **Issues: Read and write** on this repo (and `FEEDBACK_REPO` if notes should go to another repo).
-6. Optional, once: copy the old local SQLite data with `DATABASE_URL="postgres://..." npm run db:import`.
+5. Optional, once: copy the old local SQLite data with `DATABASE_URL="postgres://..." npm run db:import`.
 
 ## Migrations
 
@@ -131,7 +131,8 @@ For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --n
 | GET | `/api/export` | CSV of every tracked lead and outreach row |
 | GET / POST | `/api/collectors` | Source health / run collectors now (owner) |
 | GET | `/api/cron/collect` | Daily scheduled run (needs `CRON_SECRET`) |
-| POST | `/api/feedback` | Owner's feedback note becomes a GitHub issue (needs `GITHUB_FEEDBACK_TOKEN`) |
+| GET / POST | `/api/feedback` | Owner's feedback notes: list / save one |
+| PATCH / DELETE | `/api/feedback/[id]` | Mark a note done or open (`done`), delete it |
 | GET / POST | `/api/search-profile` | Read / save the search profile |
 | POST | `/api/auth/login`, `/api/auth/logout`; GET `/api/auth/session` | Owner sign-in |
 
