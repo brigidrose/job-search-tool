@@ -88,7 +88,7 @@ SEC requires a declared User-Agent: set `SEC_USER_AGENT="Your Name you@example.c
 - **Owner** (signed in with `APP_PASSWORD`): your real data, everything editable.
 - **Visitors**: an interactive demo with fictional sample companies (`.example` domains) plus the real companies ScoutReach found on its own (Form D, Hacker News, news) and their public signals. Rebuilt every 60 minutes and after each daily run. Nothing the owner chose is copied: no saved or skipped leads, companies added, watched or applied to, notes, added contacts, research, or job boards on triaged companies.
 
-The two live in separate Postgres schemas (`public` and `demo`), and every query names its schema. Request handlers get their database from `getDb()` in `lib/session.ts`, so a visitor's request has no path to the owner's tables. Sign-in locks for 15 minutes after 10 wrong passwords; visitors can't run collectors or send feedback; the demo caps new companies and outside lookups per hour; and with no `APP_PASSWORD` in production, everyone gets the demo.
+The two live in separate Postgres schemas (`public` and `demo`), and every query names its schema. Request handlers get their database from `getDb()` in `lib/session.ts`, so a visitor's request has no path to the owner's tables. Sign-in locks for 15 minutes after 10 wrong passwords; visitors can't run collectors or leave feedback (except on Vercel previews, so the button can be tried there); the demo caps new companies and outside lookups per hour; and with no `APP_PASSWORD` in production, everyone gets the demo.
 
 ## Deploying (Vercel + Postgres)
 

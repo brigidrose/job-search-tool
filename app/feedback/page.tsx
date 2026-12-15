@@ -17,11 +17,11 @@ import { cn } from "@/lib/utils";
  */
 export default function FeedbackPage() {
   const { data: session } = useSession();
-  const isOwner = session?.isOwner ?? false;
-  const { data: items, isLoading, error } = useFeedback(isOwner);
+  const allowed = session?.feedbackAllowed ?? false;
+  const { data: items, isLoading, error } = useFeedback(allowed);
   const [showDone, setShowDone] = useState(false);
 
-  if (session && !isOwner) {
+  if (session && !allowed) {
     return (
       <div className="mx-auto max-w-2xl">
         <h1 className="text-2xl font-semibold">Feedback</h1>

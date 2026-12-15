@@ -374,7 +374,12 @@ export function useSaveSearchProfile() {
   });
 }
 
-export type Session = { isOwner: boolean; signInAvailable: boolean; demoResetMinutes: number };
+export type Session = {
+  isOwner: boolean;
+  signInAvailable: boolean;
+  demoResetMinutes: number;
+  feedbackAllowed: boolean;
+};
 
 const SESSION_KEY = ["session"];
 

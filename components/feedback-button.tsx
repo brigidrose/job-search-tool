@@ -33,7 +33,7 @@ export function FeedbackButton() {
   const [page, setPage] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  if (!session?.isOwner) return null;
+  if (!session?.feedbackAllowed) return null;
 
   async function submit(event?: React.FormEvent) {
     event?.preventDefault();
