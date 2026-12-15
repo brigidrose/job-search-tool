@@ -404,3 +404,20 @@ export function useSignOut() {
     onSuccess: () => queryClient.resetQueries(),
   });
 }
+
+export type FeedbackInput = {
+  kind: "bug" | "feature" | "design";
+  note: string;
+  page: string;
+  screen: string | null;
+};
+
+export function useSendFeedback() {
+  return useMutation({
+    mutationFn: (input: FeedbackInput) =>
+      request<{ number: number; url: string }>("/api/feedback", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+  });
+}

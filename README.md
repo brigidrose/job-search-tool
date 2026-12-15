@@ -87,7 +87,7 @@ SEC requires a declared User-Agent: set `SEC_USER_AGENT="Your Name you@example.c
 - **Owner** (signed in with `APP_PASSWORD`): your real data, everything editable.
 - **Visitors**: an interactive demo with fictional sample companies (`.example` domains) plus the real companies ScoutReach found on its own (Form D, Hacker News, news) and their public signals. Rebuilt every 60 minutes and after each daily run. Nothing the owner chose is copied: no saved or skipped leads, companies added, watched or applied to, notes, added contacts, research, or job boards on triaged companies.
 
-The two live in separate Postgres schemas (`public` and `demo`), and every query names its schema. Request handlers get their database from `getDb()` in `lib/session.ts`, so a visitor's request has no path to the owner's tables. Sign-in locks for 15 minutes after 10 wrong passwords; visitors can't run collectors; the demo caps new companies and outside lookups per hour; and with no `APP_PASSWORD` in production, everyone gets the demo.
+The two live in separate Postgres schemas (`public` and `demo`), and every query names its schema. Request handlers get their database from `getDb()` in `lib/session.ts`, so a visitor's request has no path to the owner's tables. Sign-in locks for 15 minutes after 10 wrong passwords; visitors can't run collectors or send feedback; the demo caps new companies and outside lookups per hour; and with no `APP_PASSWORD` in production, everyone gets the demo.
 
 ## Deploying (Vercel + Postgres)
 
@@ -95,7 +95,8 @@ The two live in separate Postgres schemas (`public` and `demo`), and every query
 2. In **Storage**, add a Postgres database (Prisma Postgres or Neon). It must provide a direct `postgres://` URL as `DATABASE_URL` (or `POSTGRES_URL`).
 3. In **Settings → Environment Variables**, add `APP_PASSWORD`, `CRON_SECRET` (any long random string), and `SEC_USER_AGENT`.
 4. Deploy. `vercel-build` applies migrations to both schemas, then builds.
-5. Optional, once: copy the old local SQLite data with `DATABASE_URL="postgres://..." npm run db:import`.
+5. Optional: for the Feedback button, add `GITHUB_FEEDBACK_TOKEN`, a fine-grained GitHub token with **Issues: Read and write** on this repo (and `FEEDBACK_REPO` if notes should go to another repo).
+6. Optional, once: copy the old local SQLite data with `DATABASE_URL="postgres://..." npm run db:import`.
 
 ## Migrations
 
@@ -130,6 +131,7 @@ For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --n
 | GET | `/api/export` | CSV of every tracked lead and outreach row |
 | GET / POST | `/api/collectors` | Source health / run collectors now (owner) |
 | GET | `/api/cron/collect` | Daily scheduled run (needs `CRON_SECRET`) |
+| POST | `/api/feedback` | Owner's feedback note becomes a GitHub issue (needs `GITHUB_FEEDBACK_TOKEN`) |
 | GET / POST | `/api/search-profile` | Read / save the search profile |
 | POST | `/api/auth/login`, `/api/auth/logout`; GET `/api/auth/session` | Owner sign-in |
 
