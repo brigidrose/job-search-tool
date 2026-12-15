@@ -16,6 +16,15 @@ export async function isOwner() {
 }
 
 /**
+ * Who may leave and read feedback notes: the owner, and anyone on a Vercel
+ * preview (where sign-in may not be set up), so the button can be tried
+ * before it goes live. Notes always go to the owner's tables.
+ */
+export async function canUseFeedback() {
+  return process.env.VERCEL_ENV === "preview" || (await isOwner());
+}
+
+/**
  * The database for whoever is making this request: the owner's real data, or
  * the sample data for visitors. Every request handler gets its data from here,
  * so a visitor can never read or change the owner's records.
