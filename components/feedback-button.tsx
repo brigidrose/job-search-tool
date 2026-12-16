@@ -3,7 +3,7 @@
 import { MessageSquarePlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -18,10 +18,17 @@ const KINDS: { value: FeedbackInput["kind"]; label: string; hint: string }[] = [
   { value: "design", label: "Design", hint: "How something looks or reads" },
 ];
 
+/** Fired by other parts of the page (the demo banner) to open the Feedback box. */
+export const OPEN_FEEDBACK_EVENT = "scoutreach:open-feedback";
+
+export function openFeedback() {
+  window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT));
+}
+
 /**
- * A Feedback button on every page, for the signed-in owner only. The note,
- * its type and the page it was sent from are saved to the owner's database
- * and listed on the Feedback page.
+ * A Feedback button on every page, for anyone. The note, its type and the
+ * page it was sent from are saved to the owner's database and listed on the
+ * Feedback page, which only the owner can read.
  */
 export function FeedbackButton() {
   const { data: session } = useSession();
@@ -32,8 +39,20 @@ export function FeedbackButton() {
   const [note, setNote] = useState("");
   const [page, setPage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Owner (or a preview): can read the notes. Everyone else is a visitor.
+  const canRead = session?.feedbackAllowed ?? false;
 
-  if (!session?.feedbackAllowed) return null;
+  useEffect(() => {
+    function show() {
+      setPage(window.location.pathname + window.location.search);
+      setError(null);
+      setOpen(true);
+    }
+    window.addEventListener(OPEN_FEEDBACK_EVENT, show);
+    return () => window.removeEventListener(OPEN_FEEDBACK_EVENT, show);
+  }, []);
+
+  if (!session) return null;
 
   async function submit(event?: React.FormEvent) {
     event?.preventDefault();
@@ -48,9 +67,13 @@ export function FeedbackButton() {
       });
       setOpen(false);
       setNote("");
-      toast.success("Feedback saved", {
-        action: { label: "See notes", onClick: () => router.push("/feedback") },
-      });
+      if (canRead) {
+        toast.success("Feedback saved", {
+          action: { label: "See notes", onClick: () => router.push("/feedback") },
+        });
+      } else {
+        toast.success("Thanks! Your note went straight to Brigid.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save it. Your note is still here.");
     }
@@ -79,7 +102,7 @@ export function FeedbackButton() {
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Send feedback</DialogTitle>
+          <DialogTitle>{canRead ? "Send feedback" : "Tell me what you think"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <div className="grid gap-1.5">
@@ -109,13 +132,13 @@ export function FeedbackButton() {
             </p>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="feedback-note">What should change?</Label>
+            <Label htmlFor="feedback-note">{canRead ? "What should change?" : "What's on your mind?"}</Label>
             <Textarea
               id="feedback-note"
               autoFocus
               required
               rows={5}
-              maxLength={5000}
+              maxLength={canRead ? 5000 : 2000}
               placeholder="What you saw, and what you expected instead"
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -124,18 +147,24 @@ export function FeedbackButton() {
               }}
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            Saved with the page you&apos;re on, <code className="font-mono">{page || "/"}</code>. Only
-            you can see it, on{" "}
-            <Link href="/feedback" onClick={() => setOpen(false)} className="underline underline-offset-4">
-              your feedback notes
-            </Link>
-            .
-          </p>
+          {canRead ? (
+            <p className="text-xs text-muted-foreground">
+              Saved with the page you&apos;re on, <code className="font-mono">{page || "/"}</code>. Only
+              you can see it, on{" "}
+              <Link href="/feedback" onClick={() => setOpen(false)} className="underline underline-offset-4">
+                your feedback notes
+              </Link>
+              .
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Goes privately to Brigid, with the page you&apos;re on. No name or email needed.
+            </p>
+          )}
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="submit" disabled={!note.trim() || send.isPending}>
-              {send.isPending ? "Saving…" : "Save"}
+              {send.isPending ? "Sending…" : canRead ? "Save" : "Send"}
             </Button>
           </DialogFooter>
         </form>

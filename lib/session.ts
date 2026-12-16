@@ -16,9 +16,9 @@ export async function isOwner() {
 }
 
 /**
- * Who may leave and read feedback notes: the owner, and anyone on a Vercel
- * preview (where sign-in may not be set up), so the button can be tried
- * before it goes live. Notes always go to the owner's tables.
+ * Who may read and manage feedback notes: the owner, and anyone on a Vercel
+ * preview (where sign-in may not be set up). Anyone can leave a note with the
+ * Feedback button; notes always go to the owner's tables.
  */
 export async function canUseFeedback() {
   return process.env.VERCEL_ENV === "preview" || (await isOwner());
