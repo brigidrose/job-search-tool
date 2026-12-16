@@ -10,7 +10,6 @@ const LINKS = [
   { href: "/outreach", label: "Outreach" },
   { href: "/templates", label: "Templates" },
   { href: "/settings/profile", label: "Search profile" },
-  { href: "/about", label: "About" },
 ];
 
 export function SiteNav() {
@@ -24,7 +23,7 @@ export function SiteNav() {
           <strong>Demo.</strong> Companies with .example addresses are samples; the rest are real
           companies ScoutReach found in SEC filings, Hacker News and funding news. Try anything:
           changes reset every {session.demoResetMinutes} minutes.{" "}
-          <Link href="/about" className="font-medium underline underline-offset-4">
+          <Link href="/" className="font-medium underline underline-offset-4">
             How it works
           </Link>
         </div>
