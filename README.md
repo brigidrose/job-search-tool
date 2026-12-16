@@ -27,6 +27,7 @@ With no `APP_PASSWORD` set, local development skips sign-in and shows your own d
 | `/templates` | Template editor and library, previewed with a tracked company's real data. |
 | `/settings/profile` | Titles, seniority, never-show words, who hires for your roles, industries, geography, stage, salary. |
 | `/about` | Case study for visitors, linked from the demo banner. |
+| `/feedback` | Owner only: notes left with the Feedback button (bottom right of every page). Mark them done, or copy the open ones as text to paste into a chat with Claude. |
 
 Old addresses redirect: `/` → Today, `/signals` and `/form-d` → Leads, `/opportunities/[id]` → that company's page.
 
@@ -87,7 +88,7 @@ SEC requires a declared User-Agent: set `SEC_USER_AGENT="Your Name you@example.c
 - **Owner** (signed in with `APP_PASSWORD`): your real data, everything editable.
 - **Visitors**: an interactive demo with fictional sample companies (`.example` domains) plus the real companies ScoutReach found on its own (Form D, Hacker News, news) and their public signals. Rebuilt every 60 minutes and after each daily run. Nothing the owner chose is copied: no saved or skipped leads, companies added, watched or applied to, notes, added contacts, research, or job boards on triaged companies.
 
-The two live in separate Postgres schemas (`public` and `demo`), and every query names its schema. Request handlers get their database from `getDb()` in `lib/session.ts`, so a visitor's request has no path to the owner's tables. Sign-in locks for 15 minutes after 10 wrong passwords; visitors can't run collectors; the demo caps new companies and outside lookups per hour; and with no `APP_PASSWORD` in production, everyone gets the demo.
+The two live in separate Postgres schemas (`public` and `demo`), and every query names its schema. Request handlers get their database from `getDb()` in `lib/session.ts`, so a visitor's request has no path to the owner's tables. Sign-in locks for 15 minutes after 10 wrong passwords; visitors can't run collectors or leave feedback (except on Vercel previews, so the button can be tried there); the demo caps new companies and outside lookups per hour; and with no `APP_PASSWORD` in production, everyone gets the demo.
 
 ## Deploying (Vercel + Postgres)
 
@@ -130,6 +131,8 @@ For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --n
 | GET | `/api/export` | CSV of every tracked lead and outreach row |
 | GET / POST | `/api/collectors` | Source health / run collectors now (owner) |
 | GET | `/api/cron/collect` | Daily scheduled run (needs `CRON_SECRET`) |
+| GET / POST | `/api/feedback` | Owner's feedback notes: list / save one |
+| PATCH / DELETE | `/api/feedback/[id]` | Mark a note done or open (`done`), delete it |
 | GET / POST | `/api/search-profile` | Read / save the search profile |
 | POST | `/api/auth/login`, `/api/auth/logout`; GET `/api/auth/session` | Owner sign-in |
 

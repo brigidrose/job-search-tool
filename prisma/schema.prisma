@@ -300,3 +300,17 @@ model Activity {
 
   @@index([createdAt])
 }
+
+// Notes the owner leaves with the Feedback button, for fixing the site later.
+// kind: bug | feature | design. Only the owner's copy is ever written.
+model Feedback {
+  id        String    @id @default(cuid())
+  kind      String
+  note      String
+  page      String
+  screen    String?
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+}

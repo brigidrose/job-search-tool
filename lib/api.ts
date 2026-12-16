@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AppliedPreview } from "@/lib/applied";
 import type { DiscoverResult } from "@/lib/collectors/discover";
+import type { FeedbackItem, FeedbackKind } from "@/lib/feedback";
 import type { CollectResult } from "@/lib/collectors/run";
 import type { TodayActivity, TodayReminder, WeekSummary } from "@/lib/leads";
 import type { SkipNudges } from "@/lib/scoring";
@@ -376,7 +377,12 @@ export function useSaveSearchProfile() {
   });
 }
 
-export type Session = { isOwner: boolean; signInAvailable: boolean; demoResetMinutes: number };
+export type Session = {
+  isOwner: boolean;
+  signInAvailable: boolean;
+  demoResetMinutes: number;
+  feedbackAllowed: boolean;
+};
 
 const SESSION_KEY = ["session"];
 
@@ -405,5 +411,48 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => request<{ isOwner: boolean }>("/api/auth/logout", { method: "POST" }),
     onSuccess: () => queryClient.resetQueries(),
+  });
+}
+
+export type FeedbackInput = {
+  kind: FeedbackKind;
+  note: string;
+  page: string;
+  screen: string | null;
+};
+
+const FEEDBACK_KEY = ["feedback"];
+
+export function useFeedback(enabled = true) {
+  return useQuery({
+    queryKey: FEEDBACK_KEY,
+    queryFn: () => request<FeedbackItem[]>("/api/feedback"),
+    enabled,
+  });
+}
+
+export function useSendFeedback() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: FeedbackInput) =>
+      request<FeedbackItem>("/api/feedback", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: FEEDBACK_KEY }),
+  });
+}
+
+export function useMarkFeedback() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, done }: { id: string; done: boolean }) =>
+      request<FeedbackItem>(`/api/feedback/${id}`, { method: "PATCH", body: JSON.stringify({ done }) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: FEEDBACK_KEY }),
+  });
+}
+
+export function useDeleteFeedback() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<{ ok: true }>(`/api/feedback/${id}`, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: FEEDBACK_KEY }),
   });
 }
