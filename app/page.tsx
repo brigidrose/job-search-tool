@@ -8,7 +8,7 @@ import styles from "@/components/landing/landing.module.css";
 export const metadata: Metadata = {
   title: "ScoutReach: find the job before it's a job post",
   description:
-    "ScoutReach spots companies about to hire from public filings, job boards and news, then tells you who to write to. Built by Brigid for her own job search.",
+    "ScoutReach is a job search tool in progress, built by Brigid. It's designed to spot companies about to hire from public filings, job boards and news, then point you to who to write to.",
 };
 
 const CODE_URL = "https://github.com/brigidrose/job-search-tool";
@@ -58,8 +58,8 @@ export default function LandingPage() {
       <section className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-12 px-5 pt-10 pb-10 sm:px-7 sm:pt-12">
         <div className="grid min-w-0 flex-[1_1_460px] gap-6">
           <span className="inline-flex items-center gap-2 justify-self-start rounded-full border border-border bg-white/70 px-3 py-1.5 text-[13px] font-medium text-muted-foreground">
-            <span className="size-2 rounded-full bg-good shadow-[0_0_0_4px_rgba(42,115,82,.15)]" />
-            Checks for new leads every morning
+            <span className="size-2 rounded-full bg-[#E0A93A] shadow-[0_0_0_4px_rgba(224,169,58,.2)]" />
+            In active development, built in public
           </span>
           <h1 className="text-5xl leading-[0.98] font-extrabold tracking-[-0.02em] sm:text-7xl">
             Find the job
@@ -69,17 +69,20 @@ export default function LandingPage() {
             <span className="text-primary italic">job post.</span>
           </h1>
           <p className="max-w-[30ch] text-xl text-muted-foreground">
-            ScoutReach spots companies about to hire, then tells you who to write to.
+            A job search tool I&apos;m building to spot companies about to hire, then point you to who to write to.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/today" className={primaryPill}>
-              Try the live demo
+              Try the demo
               <ArrowRightIcon className="size-4" aria-hidden />
             </Link>
             <a href="#how" className={cn(pill, "border border-border bg-white/70")}>
               See how it works
             </a>
           </div>
+          <p className="max-w-[46ch] text-sm text-muted-foreground">
+            It&apos;s an early build, so expect rough edges. The demo runs on sample data.
+          </p>
         </div>
 
         <div className="min-w-0 flex-[1_1_440px]" role="img" aria-label="Public news about a company comes together into one ranked lead">
@@ -126,10 +129,10 @@ export default function LandingPage() {
       {/* How it works */}
       <section id="how" className="mx-auto max-w-[1160px] scroll-mt-6 px-5 pt-10 pb-18 sm:px-7">
         <h2 className="mb-8 max-w-[18ch] text-4xl leading-[1.05] font-extrabold sm:text-[44px]">
-          Every morning, before you&apos;ve had coffee.
+          What it&apos;s built to do.
         </h2>
         <div className="flex flex-wrap gap-5">
-          <Step number="01" title="It reads" text="Public filings, job boards and news, straight from the source.">
+          <Step number="01" title="It reads" text="Reads public filings, job boards and news each morning, straight from the source.">
             <div className={styles.marquee}>
               <div className={styles.track}>
                 {[...SOURCES, ...SOURCES].map((s, i) => (
@@ -140,7 +143,7 @@ export default function LandingPage() {
               </div>
             </div>
           </Step>
-          <Step number="02" title="It ranks" text="Against your titles, places and stage, with every reason shown.">
+          <Step number="02" title="It ranks" text="Ranks each company against your titles, places and stage, and shows why.">
             <div className="grid gap-2.5 text-[13px]">
               {RANKS.map((r) => (
                 <div key={r.name}>
@@ -157,7 +160,7 @@ export default function LandingPage() {
               ))}
             </div>
           </Step>
-          <Step number="03" title="You reach out" text="Who to write to, a note to start from, and a nudge to follow up.">
+          <Step number="03" title="You reach out" text="Suggests who to write to, gives you a note to start from, and nudges you to follow up.">
             <div className="rounded-xl border border-border bg-white px-3.5 py-3 text-[13px] text-muted-foreground">
               <div className="mb-1 text-xs">To: VP of Product, Zenith</div>
               <span className={styles.typed}>Congrats on the raise! I&apos;d love to help…</span>
@@ -181,16 +184,17 @@ export default function LandingPage() {
           />
           <div className="relative grid min-w-0 flex-[1_1_480px] gap-4">
             <h2 className="text-4xl leading-[1.08] font-extrabold text-background sm:text-[40px]">
-              I built this for my own job search.
+              I&apos;m building this for my own job search.
             </h2>
             <p className="max-w-[46ch] text-lg text-[#E9D9E6]">
-              I&apos;m Brigid, a product manager. ScoutReach runs my real search every day. The demo runs on sample data, so
-              click anything.
+              I&apos;m Brigid, a product manager. I design, build and test ScoutReach myself, in public, and some parts
+              are still rough. Look around to see how I think about a product. The demo runs on sample data, so click
+              anything.
             </p>
           </div>
           <div className="relative flex flex-wrap gap-3">
             <Link href="/today" className={primaryPill}>
-              Try the live demo
+              Explore the demo
             </Link>
             <a
               href={CODE_URL}
