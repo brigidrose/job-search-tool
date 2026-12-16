@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAddCompany } from "@/lib/api";
 import type { NewCompany } from "@/lib/types";
+import { useControlledOpen, type ControlledOpen } from "@/lib/use-controlled-open";
 
 const FIELDS: {
   name: keyof NewCompany;
@@ -35,9 +36,9 @@ const FIELDS: {
 ];
 
 /** Adds a company by hand and saves it to the tracker, then opens its page. */
-export function AddCompanyDialog() {
+export function AddCompanyDialog(control: ControlledOpen = {}) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, showTrigger } = useControlledOpen(control);
   const [error, setError] = useState<string | null>(null);
   const add = useAddCompany();
 
@@ -60,7 +61,7 @@ export function AddCompanyDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" />}>Add company</DialogTrigger>
+      {showTrigger && <DialogTrigger render={<Button variant="outline" />}>Add company</DialogTrigger>}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add a company</DialogTitle>

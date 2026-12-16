@@ -48,9 +48,9 @@ function Tracker() {
   if (rows.length === 0) {
     return (
       <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        Nothing saved yet. Save leads from{" "}
-        <Link href="/leads" className="underline underline-offset-4">
-          Leads
+        Nothing saved yet. Save leads on{" "}
+        <Link href="/today" className="underline underline-offset-4">
+          Today
         </Link>{" "}
         or add a company.
       </p>

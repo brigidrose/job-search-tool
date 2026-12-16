@@ -9,11 +9,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWatch } from "@/lib/api";
+import { useControlledOpen, type ControlledOpen } from "@/lib/use-controlled-open";
 
 /** Adds a company to watch by careers page, job board link, or name. */
-export function WatchDialog() {
+export function WatchDialog(control: ControlledOpen = {}) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, showTrigger } = useControlledOpen(control);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const watch = useWatch();
@@ -38,10 +39,12 @@ export function WatchDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" />}>
-        <EyeIcon aria-hidden />
-        Watch a company
-      </DialogTrigger>
+      {showTrigger && (
+        <DialogTrigger render={<Button variant="outline" />}>
+          <EyeIcon aria-hidden />
+          Watch a company
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Watch a company</DialogTitle>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ const SKIP_REASONS = ["Wrong location", "Wrong stage", "Role isn't a fit", "Comp
 /** Save, skip with a reason, or (for skipped leads) restore. */
 export function TriageActions({ lead, size = "sm" }: { lead: LeadRow; size?: "sm" | "default" }) {
   const triage = useTriage();
+  const router = useRouter();
   const [skipOpen, setSkipOpen] = useState(false);
   const [reason, setReason] = useState("");
   const companyId = lead.company.id;
@@ -52,7 +54,13 @@ export function TriageActions({ lead, size = "sm" }: { lead: LeadRow; size?: "sm
         onClick={() =>
           triage.mutate(
             { companyId, action: "save" },
-            { onSuccess: () => toast.success(`Saved ${name} to your tracker`), onError },
+            {
+              onSuccess: () =>
+                toast.success(`Saved ${name}. It's on Outreach now.`, {
+                  action: { label: "Open Outreach", onClick: () => router.push("/outreach") },
+                }),
+              onError,
+            },
           )
         }
       >

@@ -20,8 +20,8 @@ With no `APP_PASSWORD` set, local development skips sign-in and shows your own d
 
 | Route | What it's for |
 | --- | --- |
-| `/today` (home) | The 3 best new leads, when ScoutReach last checked for leads with a Check now button (and why checking is a button), then This week: the week's numbers, reminders (notes with no reply, and saved or applied-to companies nobody has heard from after 3 days), and activity from the last 7 days (saves, applications, messages, replies, status changes, and new matching roles or news at saved companies). "I just applied" lives here too. |
-| `/leads` | Every lead, one compact row per company: fit, best matching role, and a "why now" line. Tabs (Strong matches, New this week, Saved, All), filter chips (remote, in your region, stage fits, has a matching role, recently funded, no roles yet), search, Find more, Watch a company, and source health. |
+| `/today` (home) | Leads and what to do next on one page. Left: the date, when ScoutReach last checked for leads with Check now (and where leads come from), then every lead to review, grouped Strong fit and Good fit with weaker matches behind a button. Each lead shows its best role, one line of basics and why now, "Why this fit" on request, and Save or Skip; saving moves it to Outreach. Tabs (To review, Skipped, Older), search, filters, and an "Add a lead" menu (I applied somewhere, watch a company's job board, add a company by hand). Right: To do (notes with no reply, and saved or applied-to companies nobody has heard from after 3 days) and Recent activity, each row opening the company or Outreach. |
+| `/leads` | Redirects to `/today`, where leads now live. |
 | `/companies/[id]` | One company: signals, matching roles with other and closed roles folded away, the job board, who to contact (LinkedIn searches by title), contacts, outreach composer, tracker, history, Form D principals, and research. |
 | `/outreach` | The tracker: saved companies with status and last update (the latest save, application, status change, message or reply). CSV export. |
 | `/templates` | Template editor and library, previewed with a tracked company's real data. |
@@ -69,14 +69,14 @@ Every factor adds a reason, including misses. Industry is shown as a reason but 
 
 ## Collectors and scheduling
 
-`lib/collectors/run.ts` runs every source, logging a `CollectorRun` each. A source that fails 3 runs in a row is flagged under Sources on the Leads page. Runs stop before Vercel's time limit; work not reached goes first next time.
+`lib/collectors/run.ts` runs every source, logging a `CollectorRun` each. A source that fails 3 runs in a row is flagged under Sources on Today. Runs stop before Vercel's time limit; work not reached goes first next time.
 
 1. **Form D** scan of new SEC filings.
 2. **Discovery** (`lib/collectors/discover.ts`): Hacker News, funding and leadership news, then a job board lookup for new companies that haven't been checked (newest first).
 3. **Watched boards**: every company with a known board that you haven't skipped, plus saved companies, read once a day.
 
 - Daily: `vercel.json` calls `GET /api/cron/collect` at 13:00 UTC with `CRON_SECRET`, then rebuilds the demo.
-- On demand: "Find more" on Leads runs discovery and watched boards; "Run now" under Sources runs everything (both owner only). `npm run formd:scan` runs the SEC scan alone.
+- On demand: "Check now" on Today runs discovery and watched boards; "Run now" under Sources runs everything (both owner only). `npm run formd:scan` runs the SEC scan alone.
 - Saving a lead, watching a company, or recording an application looks for its domain and board right away.
 
 **Polite fetching** (`lib/collectors/fetch.ts`): every outside request identifies itself (`ScoutReach/1.0 (personal job search tool; reads public job board APIs)`), times out after 8 seconds, and waits 400 ms between requests to the same host. Only public endpoints are read: the job boards' public posting APIs, Hacker News's API, Google News RSS, and companies' own careers pages. LinkedIn is never fetched; the app only builds search links you open yourself.
@@ -112,7 +112,7 @@ For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --n
 | --- | --- | --- |
 | GET | `/api/today` | Best new leads, last check time, reminders, the week's activity and numbers |
 | GET | `/api/leads` | Every lead as a compact row, with skip nudges and the last discovery time |
-| POST | `/api/discover` | Find more: discovery plus watched boards (owner) |
+| POST | `/api/discover` | Check now: discovery plus watched boards (owner) |
 | POST | `/api/watchlist` | `{ input }`: a careers page, board link, or company name to watch |
 | POST | `/api/applied` | `{ jobUrl, preview: true }` reads a job link; without `preview`, records the application and sets a follow-up |
 | POST | `/api/companies` | Add a company by hand (saved to the tracker) |

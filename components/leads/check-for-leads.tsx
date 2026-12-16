@@ -5,7 +5,6 @@ import { Popover } from "@base-ui/react/popover";
 import { useState } from "react";
 import { toast } from "sonner";
 import { formatDate, timeAgo } from "@/components/format";
-import { Button } from "@/components/ui/button";
 import { useDiscover, useSession, type DiscoverSummary } from "@/lib/api";
 
 // The daily run (vercel.json) is at 13:00 UTC.
@@ -43,51 +42,50 @@ export function CheckForLeads({ lastDiscoverAt }: { lastDiscoverAt: string | nul
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[12px] border border-border bg-card px-4 py-3 text-sm shadow-card">
-      <div className="grid gap-0.5">
-        <p>
-          {discover.isPending
-            ? "Checking for new leads. This can take up to 4 minutes."
-            : lastDiscoverAt
-              ? `Last checked for new leads ${timeAgo(lastDiscoverAt)}.`
-              : "ScoutReach hasn't checked job boards for new leads yet."}
-          {isOwner && stale && lastDiscoverAt && !discover.isPending && (
-            <span className="text-destructive"> The daily check hasn&apos;t run since {formatDate(lastDiscoverAt)}.</span>
-          )}
-        </p>
-        <Popover.Root>
-          <Popover.Trigger
-            openOnHover
-            delay={100}
-            className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:underline"
-          >
-            Why do I have to refresh?
-            <InfoIcon className="size-3.5" aria-hidden />
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Positioner sideOffset={6} align="start">
-              <Popover.Popup className="max-w-xs rounded-[10px] border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-md">
-                ScoutReach checks job boards, Hacker News and funding news on its own once a day, {DAILY_RUN}.
-                Reading every company&apos;s job board takes several minutes, so it can&apos;t happen each time you
-                open a page. Press <span className="font-medium">Check now</span> to run a check without waiting
-                for tomorrow; each press covers a batch of companies.
-                {!isOwner && " In the demo, only the site's owner can run a check."}
-              </Popover.Popup>
-            </Popover.Positioner>
-          </Popover.Portal>
-        </Popover.Root>
-      </div>
-      <Button
-        className="ml-auto"
-        variant="outline"
-        size="sm"
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+      <span>
+        {discover.isPending
+          ? "Checking for new leads. This can take up to 4 minutes."
+          : lastDiscoverAt
+            ? `Checked for new leads ${timeAgo(lastDiscoverAt)}.`
+            : "ScoutReach hasn't checked job boards for new leads yet."}
+        {isOwner && stale && lastDiscoverAt && !discover.isPending && (
+          <span className="text-destructive"> The daily check hasn&apos;t run since {formatDate(lastDiscoverAt)}.</span>
+        )}
+      </span>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 font-medium text-primary hover:text-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         disabled={discover.isPending || !isOwner}
         title={isOwner ? undefined : "In the demo, only the site's owner can run a check"}
         onClick={run}
       >
-        <RefreshCwIcon className={discover.isPending ? "animate-spin" : undefined} aria-hidden />
+        <RefreshCwIcon className={discover.isPending ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />
         {discover.isPending ? "Checking…" : "Check now"}
-      </Button>
+      </button>
+      <span aria-hidden>·</span>
+      <Popover.Root>
+        <Popover.Trigger
+          openOnHover
+          delay={100}
+          className="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"
+        >
+          Where leads come from
+          <InfoIcon className="size-3.5" aria-hidden />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner sideOffset={6} align="start">
+            <Popover.Popup className="max-w-xs rounded-[10px] border border-border bg-popover p-3 text-xs leading-relaxed text-popover-foreground shadow-md">
+              Once a day, {DAILY_RUN}, ScoutReach reads company job boards, Hacker News hiring posts, funding
+              news and SEC filings, then ranks each company against your search profile. Reading every job
+              board takes a few minutes, so it can&apos;t happen each time you open the page.{" "}
+              <span className="font-medium">Check now</span> runs it without waiting for tomorrow; each press
+              covers a batch of companies.
+              {!isOwner && " In the demo, only the site's owner can run a check."}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 }
