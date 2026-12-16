@@ -19,34 +19,35 @@ export function SiteNav() {
   return (
     <header className="border-b border-border bg-white/55 backdrop-blur-md">
       {session && !session.isOwner && (
-        <div className="border border-demo-border bg-demo-bg px-4 py-2 text-center text-[13px] text-demo-fg">
-          <strong>Demo.</strong> Companies with .example addresses are samples; the rest are real
-          companies ScoutReach found in SEC filings, Hacker News and funding news. Try anything:
-          changes reset every {session.demoResetMinutes} minutes.{" "}
-          <Link href="/" className="font-medium underline underline-offset-4">
-            How it works
-          </Link>
+        <div className="truncate border-b border-demo-border bg-demo-bg px-4 py-1.5 text-center text-[13px] text-demo-fg">
+          <strong>Demo:</strong> try anything, it resets {resetText(session.demoResetMinutes)}.
         </div>
       )}
-      <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-        <Link href="/today" className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight">
+      <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 pt-3 pb-2 sm:flex-nowrap sm:pb-3">
+        <Link
+          href={session?.isOwner ? "/today" : "/"}
+          className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight"
+        >
           ScoutReach
         </Link>
-        {LINKS.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className={cn(
-              "border-b-2 border-transparent pb-0.5 text-sm text-muted-foreground hover:text-foreground",
-              pathname.startsWith(link.href) && "border-primary font-medium text-foreground",
-            )}
-          >
-            {link.label}
-          </Link>
-        ))}
+        {/* On phones the links get their own row and scroll sideways if they ever run out of room. */}
+        <div className="order-last -mx-4 flex w-[calc(100%+2rem)] gap-5 overflow-x-auto px-4 pb-1 whitespace-nowrap sm:order-none sm:mx-0 sm:w-auto sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0">
+          {LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={cn(
+                "shrink-0 border-b-2 border-transparent pb-0.5 text-sm text-muted-foreground hover:text-foreground",
+                pathname.startsWith(link.href) && "border-primary font-medium text-foreground",
+              )}
+            >
+              {link.label}
+            </Link>
+          ))}
+        </div>
         {/* Only shown when a password is configured (i.e. on the hosted site). */}
         {session?.signInAvailable && (
-          <span className="ml-auto text-sm">
+          <span className="ml-auto shrink-0 text-sm">
             {session.isOwner ? (
               <button
                 type="button"
@@ -65,4 +66,10 @@ export function SiteNav() {
       </nav>
     </header>
   );
+}
+
+function resetText(minutes: number) {
+  if (minutes === 60) return "every hour";
+  if (minutes % 60 === 0) return `every ${minutes / 60} hours`;
+  return `every ${minutes} minutes`;
 }
