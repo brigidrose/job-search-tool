@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { openFeedback } from "@/components/feedback-button";
 import { useSession, useSignOut } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,11 @@ export function SiteNav() {
     <header className="border-b border-border bg-white/55 backdrop-blur-md">
       {session && !session.isOwner && (
         <div className="truncate border-b border-demo-border bg-demo-bg px-4 py-1.5 text-center text-[13px] text-demo-fg">
-          <strong>Demo:</strong> try anything, it resets {resetText(session.demoResetMinutes)}.
+          <strong>Early build, sample data.</strong> Poke around and{" "}
+          <button type="button" onClick={openFeedback} className="font-medium underline underline-offset-4">
+            tell me what you think
+          </button>
+          .
         </div>
       )}
       <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 pt-3 pb-2 sm:flex-nowrap sm:pb-3">
@@ -68,8 +73,3 @@ export function SiteNav() {
   );
 }
 
-function resetText(minutes: number) {
-  if (minutes === 60) return "every hour";
-  if (minutes % 60 === 0) return `every ${minutes / 60} hours`;
-  return `every ${minutes} minutes`;
-}
