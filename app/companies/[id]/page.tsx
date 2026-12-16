@@ -29,8 +29,8 @@ export default function CompanyPage({ params }: PageProps<"/companies/[id]">) {
     return (
       <div className="grid gap-4">
         <p className="text-sm text-destructive">{error.message}</p>
-        <Link href="/leads" className="text-sm underline underline-offset-4">
-          Back to leads
+        <Link href="/today" className="text-sm underline underline-offset-4">
+          Back to Today
         </Link>
       </div>
     );
@@ -44,8 +44,8 @@ export default function CompanyPage({ params }: PageProps<"/companies/[id]">) {
 
   return (
     <div className="grid gap-6 *:min-w-0">
-      <Link href={tracker ? "/outreach" : "/leads"} className="text-sm text-muted-foreground hover:text-foreground">
-        ← {tracker ? "Outreach" : "Leads"}
+      <Link href={tracker ? "/outreach" : "/today"} className="text-sm text-muted-foreground hover:text-foreground">
+        ← {tracker ? "Outreach" : "Today"}
       </Link>
 
       <div className="flex flex-wrap items-start justify-between gap-4">

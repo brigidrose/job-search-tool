@@ -14,16 +14,20 @@ import type { AppliedPreview } from "@/lib/applied";
 import { usePreviewApplied, useRecordApplied, useTemplates, type AppliedResult } from "@/lib/api";
 import { fillTemplate, firstName } from "@/lib/template-fields";
 import { linkedinPeopleSearch } from "@/lib/titles";
+import { useControlledOpen, type ControlledOpen } from "@/lib/use-controlled-open";
 
-const FOLLOW_UP_DAYS = 7;
+const FOLLOW_UP_DAYS = 3;
 
 /**
  * "I just applied": paste the job link, check what ScoutReach read from it,
  * then record it. The last step shows who to look for, a draft note, and
  * the follow-up date it set.
  */
-export function AppliedDialog({ trigger = "outline" }: { trigger?: "outline" | "default" }) {
-  const [open, setOpen] = useState(false);
+export function AppliedDialog({
+  trigger = "outline",
+  ...control
+}: { trigger?: "outline" | "default" } & ControlledOpen) {
+  const { open, setOpen, showTrigger } = useControlledOpen(control);
   const [link, setLink] = useState("");
   const [form, setForm] = useState<AppliedPreview | null>(null);
   const [done, setDone] = useState<AppliedResult | null>(null);
@@ -67,12 +71,14 @@ export function AppliedDialog({ trigger = "outline" }: { trigger?: "outline" | "
         if (!next) reset();
       }}
     >
-      <DialogTrigger render={<Button variant={trigger} />}>
-        <SendIcon aria-hidden />I just applied
-      </DialogTrigger>
+      {showTrigger && (
+        <DialogTrigger render={<Button variant={trigger} />}>
+          <SendIcon aria-hidden />I just applied
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{done ? `Applied to ${done.companyName}` : "I just applied"}</DialogTitle>
+          <DialogTitle>{done ? `Applied to ${done.companyName}` : "I applied somewhere"}</DialogTitle>
         </DialogHeader>
 
         {done ? (

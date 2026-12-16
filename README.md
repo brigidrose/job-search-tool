@@ -20,10 +20,10 @@ With no `APP_PASSWORD` set, local development skips sign-in and shows your own d
 
 | Route | What it's for |
 | --- | --- |
-| `/today` (home) | The day's short list: the 3 best new leads, people to contact at saved companies (with a draft and who to look for), and follow-ups due. Says you're done when all three are empty. "I just applied" lives here too. |
-| `/leads` | Every lead, one compact row per company: fit, best matching role, and a "why now" line. Tabs (Strong matches, New this week, Saved, All), filter chips (remote, in your region, stage fits, has a matching role, recently funded, no roles yet), search, Find more, Watch a company, and source health. |
+| `/today` (home) | Leads and what to do next on one page. Left: the date, when ScoutReach last checked for leads with Check now (and where leads come from), then every lead to review, grouped Strong fit and Good fit with weaker matches behind a button. Each lead shows its best role, one line of basics and why now, "Why this fit" on request, and Save or Skip; saving moves it to Outreach. Tabs (To review, Skipped, Older), search, filters, and an "Add a lead" menu (I applied somewhere, watch a company's job board, add a company by hand). Right: To do (notes with no reply, and saved or applied-to companies nobody has heard from after 3 days) and Recent activity, each row opening the company or Outreach. |
+| `/leads` | Redirects to `/today`, where leads now live. |
 | `/companies/[id]` | One company: signals, matching roles with other and closed roles folded away, the job board, who to contact (LinkedIn searches by title), contacts, outreach composer, tracker, history, Form D principals, and research. |
-| `/outreach` | The tracker (saved companies, with the profile each came from) and every message sent. CSV export. |
+| `/outreach` | The tracker: saved companies with status and last update (the latest save, application, status change, message or reply). CSV export. |
 | `/templates` | Template editor and library, previewed with a tracked company's real data. |
 | `/settings/profile` | Titles, seniority, never-show words, who hires for your roles, industries, geography, stage, salary. |
 | `/about` | Case study for visitors, linked from the demo banner. |
@@ -48,7 +48,7 @@ A funded company with no roles yet stays in the list labeled "No roles yet", wit
 
 **Who to contact** comes from an editable map of function → hiring titles (e.g. product management → VP of Product, Head of Product…), plus founders. It drives the company page's LinkedIn searches, Today's "find someone" links, and which leadership headlines count.
 
-**Triage** lives on the company's single `Opportunity` row: saving sets `savedAt` and freezes a snapshot (profile name, role, location type and location, stage, salary if posted, and the score with its reasons), so later profile changes never rewrite a saved lead. Skipping keeps the reason; snoozing hides a lead until a date. Restore undoes either.
+**Triage** lives on the company's single `Opportunity` row: saving sets `savedAt` and freezes a snapshot (profile name, role, location type and location, stage, salary if posted, and the score with its reasons), so later profile changes never rewrite a saved lead. Skipping keeps the reason, and Restore undoes it. Changing a status by hand stamps `statusChangedAt` and adds an `Activity` row, which Today's activity list reads.
 
 **Contacts** come from Form D executives (emails guessed as first name at the company's domain) or are added by hand (emails you type are marked verified). The domain check looks up mail (MX) records first; without them, no email is guessed. Each contact links to a LinkedIn people search, and can hold a profile URL you paste in. The app never fetches LinkedIn.
 
@@ -69,14 +69,14 @@ Every factor adds a reason, including misses. Industry is shown as a reason but 
 
 ## Collectors and scheduling
 
-`lib/collectors/run.ts` runs every source, logging a `CollectorRun` each. A source that fails 3 runs in a row is flagged under Sources on the Leads page. Runs stop before Vercel's time limit; work not reached goes first next time.
+`lib/collectors/run.ts` runs every source, logging a `CollectorRun` each. A source that fails 3 runs in a row is flagged under Sources on Today. Runs stop before Vercel's time limit; work not reached goes first next time.
 
 1. **Form D** scan of new SEC filings.
 2. **Discovery** (`lib/collectors/discover.ts`): Hacker News, funding and leadership news, then a job board lookup for new companies that haven't been checked (newest first).
 3. **Watched boards**: every company with a known board that you haven't skipped, plus saved companies, read once a day.
 
 - Daily: `vercel.json` calls `GET /api/cron/collect` at 13:00 UTC with `CRON_SECRET`, then rebuilds the demo.
-- On demand: "Find more" on Leads runs discovery and watched boards; "Run now" under Sources runs everything (both owner only). `npm run formd:scan` runs the SEC scan alone.
+- On demand: "Check now" on Today runs discovery and watched boards; "Run now" under Sources runs everything (both owner only). `npm run formd:scan` runs the SEC scan alone.
 - Saving a lead, watching a company, or recording an application looks for its domain and board right away.
 
 **Polite fetching** (`lib/collectors/fetch.ts`): every outside request identifies itself (`ScoutReach/1.0 (personal job search tool; reads public job board APIs)`), times out after 8 seconds, and waits 400 ms between requests to the same host. Only public endpoints are read: the job boards' public posting APIs, Hacker News's API, Google News RSS, and companies' own careers pages. LinkedIn is never fetched; the app only builds search links you open yourself.
@@ -110,14 +110,14 @@ For schema changes: edit `prisma/schema.prisma`, run `npx prisma migrate dev --n
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| GET | `/api/today` | Best new leads, people to contact, follow-ups due |
+| GET | `/api/today` | Best new leads, last check time, reminders, the week's activity and numbers |
 | GET | `/api/leads` | Every lead as a compact row, with skip nudges and the last discovery time |
-| POST | `/api/discover` | Find more: discovery plus watched boards (owner) |
+| POST | `/api/discover` | Check now: discovery plus watched boards (owner) |
 | POST | `/api/watchlist` | `{ input }`: a careers page, board link, or company name to watch |
 | POST | `/api/applied` | `{ jobUrl, preview: true }` reads a job link; without `preview`, records the application and sets a follow-up |
 | POST | `/api/companies` | Add a company by hand (saved to the tracker) |
 | GET / PATCH | `/api/companies/[id]` | Company page data / edit domain, location, stage, remote, board, news query |
-| POST | `/api/companies/[id]/triage` | `{ action: save \| skip \| snooze \| restore }` |
+| POST | `/api/companies/[id]/triage` | `{ action: save \| skip \| restore }` |
 | POST | `/api/companies/[id]/board` | Find or check the job board now |
 | POST | `/api/companies/[id]/research` | Fetch funding, news, and hiring research |
 | POST | `/api/companies/[id]/contacts` | Add a contact |

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,22 +17,17 @@ import { useTriage } from "@/lib/api";
 import type { LeadRow } from "@/lib/types";
 
 const SKIP_REASONS = ["Wrong location", "Wrong stage", "Role isn't a fit", "Company isn't a fit", "Already applied"];
-const SNOOZE_OPTIONS = [
-  { days: 3, label: "3 days" },
-  { days: 7, label: "1 week" },
-  { days: 30, label: "1 month" },
-];
-
-/** Save, skip with a reason, snooze, or (for skipped/snoozed leads) restore. */
+/** Save, skip with a reason, or (for skipped leads) restore. */
 export function TriageActions({ lead, size = "sm" }: { lead: LeadRow; size?: "sm" | "default" }) {
   const triage = useTriage();
+  const router = useRouter();
   const [skipOpen, setSkipOpen] = useState(false);
   const [reason, setReason] = useState("");
   const companyId = lead.company.id;
   const name = lead.company.name;
   const onError = (err: Error) => toast.error(err.message);
 
-  if (lead.triage.state === "skipped" || lead.triage.state === "snoozed") {
+  if (lead.triage.state === "skipped") {
     return (
       <Button
         size={size}
@@ -58,7 +54,13 @@ export function TriageActions({ lead, size = "sm" }: { lead: LeadRow; size?: "sm
         onClick={() =>
           triage.mutate(
             { companyId, action: "save" },
-            { onSuccess: () => toast.success(`Saved ${name} to your tracker`), onError },
+            {
+              onSuccess: () =>
+                toast.success(`Saved ${name}. It's on Outreach now.`, {
+                  action: { label: "Open Outreach", onClick: () => router.push("/outreach") },
+                }),
+              onError,
+            },
           )
         }
       >
@@ -67,27 +69,6 @@ export function TriageActions({ lead, size = "sm" }: { lead: LeadRow; size?: "sm
       <Button size={size} variant="outline" disabled={triage.isPending} onClick={() => setSkipOpen(true)}>
         Skip
       </Button>
-      <select
-        aria-label={`Snooze ${name}`}
-        className="h-7 rounded-md border bg-background px-2 text-xs text-muted-foreground"
-        value=""
-        disabled={triage.isPending}
-        onChange={(e) =>
-          triage.mutate(
-            { companyId, action: "snooze", days: Number(e.target.value) },
-            { onSuccess: () => toast.success(`Snoozed ${name}`), onError },
-          )
-        }
-      >
-        <option value="" disabled>
-          Snooze…
-        </option>
-        {SNOOZE_OPTIONS.map((o) => (
-          <option key={o.days} value={o.days}>
-            {o.label}
-          </option>
-        ))}
-      </select>
 
       <Dialog open={skipOpen} onOpenChange={setSkipOpen}>
         <DialogContent>

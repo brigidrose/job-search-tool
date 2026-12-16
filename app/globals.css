@@ -21,9 +21,16 @@
   --color-demo-border: var(--demo-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display);
+  --color-new-bg: var(--new-bg);
+  --color-new-fg: var(--new-fg);
+  --color-todo-bg: var(--todo-bg);
+  --color-todo-border: var(--todo-border);
+  --color-todo-fg: var(--todo-fg);
+  --color-todo-badge: var(--todo-badge);
+  --color-good: var(--good);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -63,53 +70,62 @@
 }
 
 :root {
-  --background: #F6F7F9;
-  --foreground: oklch(0.145 0 0);
-  --card: #FFFFFF;
-  --card-foreground: oklch(0.145 0 0);
+  /* Sunwash: warm cream with a soft peach, lilac and butter wash,
+     terracotta for actions and lilac for the To do list. */
+  --background: #FFF5EE;
+  --foreground: #2A1730;
+  --card: rgba(255, 255, 255, 0.82);
+  --card-foreground: #2A1730;
   --popover: #FFFFFF;
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #3B3B98;
+  --popover-foreground: #2A1730;
+  --primary: #B5452A;
   --primary-foreground: #FFFFFF;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #E4E6EC;
-  --input: #D5D9E2;
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --secondary: #F7EAE3;
+  --secondary-foreground: #2A1730;
+  --muted: #F7EAE3;
+  --muted-foreground: #735E78;
+  --accent: #FBEEE7;
+  --accent-foreground: #2A1730;
+  --destructive: #B42318;
+  --border: #F0DDD3;
+  --input: #E7D1C6;
+  --ring: #B5452A;
+  --chart-1: #B5452A;
+  --chart-2: #7957D2;
+  --chart-3: #2A7352;
+  --chart-4: #E3A93B;
+  --chart-5: #735E78;
+  --radius: 0.75rem;
+  --sidebar: #FFF5EE;
+  --sidebar-foreground: #2A1730;
+  --sidebar-primary: #B5452A;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F7EAE3;
+  --sidebar-accent-foreground: #2A1730;
+  --sidebar-border: #F0DDD3;
+  --sidebar-ring: #B5452A;
   /* Design tokens */
-  --primary-hover: #2F2F7E;
-  --secondary-text: #1F2430;
-  --shadow-card: 0 1px 2px rgba(20, 24, 40, 0.06);
-  --score-strong-bg: #1E7A4C;
+  --primary-hover: #8E341E;
+  --secondary-text: #54405A;
+  --shadow-card: 0 1px 2px rgba(42, 23, 48, 0.05), 0 4px 16px rgba(42, 23, 48, 0.04);
+  --score-strong-bg: #2A7352;
   --score-strong-fg: #FFFFFF;
-  --score-good-bg: #2F6FB0;
+  --score-good-bg: #6A4BC4;
   --score-good-fg: #FFFFFF;
-  --score-fair-bg: #F2A516;
-  --score-fair-fg: #1F2430;
-  --score-weak-bg: #E5E7EB;
-  --score-weak-fg: #4B5563;
-  --demo-bg: #FFF8E6;
-  --demo-fg: #6B4E00;
-  --demo-border: #F5E3B0;
+  --score-fair-bg: #F4C76A;
+  --score-fair-fg: #2A1730;
+  --score-weak-bg: #EFE4EA;
+  --score-weak-fg: #54405A;
+  --demo-bg: #FFF1D6;
+  --demo-fg: #6B4500;
+  --demo-border: #F2D9A0;
+  --new-bg: #FFE1D5;
+  --new-fg: #A1381D;
+  --todo-bg: rgba(232, 220, 255, 0.75);
+  --todo-border: #D2C0F6;
+  --todo-fg: #5A3DA6;
+  --todo-badge: #6A4BC4;
+  --good: #2A7352;
 }
 
 .dark {
@@ -153,9 +169,19 @@
   body {
     @apply bg-background text-foreground;
   }
-  /* No gradients anywhere. */
-  * {
-    background-image: none !important;
+  /* The Sunwash wash: three soft glows on cream, fixed while the page scrolls. */
+  body {
+    background-image:
+      radial-gradient(900px 520px at 8% -6%, #FFD5BD 0, transparent 62%),
+      radial-gradient(800px 560px at 100% 4%, #E4D6FF 0, transparent 58%),
+      radial-gradient(900px 600px at 45% 105%, #FFE6B0 0, transparent 60%);
+    background-attachment: fixed;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), var(--font-inter), sans-serif;
+    letter-spacing: -0.01em;
   }
   html {
     @apply font-sans;

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { handle, InputError, readBody, text, url } from "@/lib/http";
 import { getDb } from "@/lib/session";
-import { isStatus } from "@/lib/types";
+import { isStatus, type Status } from "@/lib/types";
 
 // Updates a tracker row: status, role, job link, notes, follow-up date.
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/opportunities/[id]">) {
@@ -15,9 +15,14 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/opport
     if (!existing) return Response.json({ error: "Opportunity not found" }, { status: 404 });
 
     const data: Prisma.OpportunityUpdateInput = {};
+    let changedTo: Status | null = null;
     if (body.status !== undefined) {
       if (!isStatus(body.status)) throw new InputError("A valid status is required");
       data.status = body.status;
+      if (body.status !== existing.status) {
+        changedTo = body.status;
+        data.statusChangedAt = new Date();
+      }
       // Stamp the applied date the first time something moves to "applied".
       if (body.status === "applied" && !existing.dateApplied) data.dateApplied = new Date();
     }
@@ -37,6 +42,8 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/opport
     }
 
     await db.opportunity.update({ where: { id }, data });
+    // Today's "This week" list shows status changes made by hand.
+    if (changedTo) await db.activity.create({ data: { companyId: existing.companyId, status: changedTo } });
     return Response.json({ ok: true });
   });
 }

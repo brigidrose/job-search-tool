@@ -7,9 +7,7 @@ import { saveLead } from "@/lib/leads";
 import { getSearchProfile } from "@/lib/search-profile-server";
 import { getDb } from "@/lib/session";
 
-const MAX_SNOOZE_DAYS = 90;
-
-// Save, skip (with a reason), snooze, or restore a lead.
+// Save, skip (with a reason), or restore a skipped lead.
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/companies/[id]/triage">) {
   return handle(async () => {
     const { db, isDemo } = await getDb();
@@ -38,40 +36,27 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/compani
         const reason = text(body, "reason", 300) ?? "No reason given";
         await db.opportunity.upsert({
           where: { companyId: id },
-          update: { skippedReason: reason, snoozedUntil: null },
+          update: { skippedReason: reason },
           create: { companyId: id, skippedReason: reason },
-        });
-        break;
-      }
-      case "snooze": {
-        const days = Number(body.days ?? 7);
-        if (!Number.isInteger(days) || days < 1 || days > MAX_SNOOZE_DAYS) {
-          throw new InputError(`days must be 1–${MAX_SNOOZE_DAYS}`);
-        }
-        const snoozedUntil = new Date(Date.now() + days * 86_400_000);
-        await db.opportunity.upsert({
-          where: { companyId: id },
-          update: { snoozedUntil, skippedReason: null },
-          create: { companyId: id, snoozedUntil },
         });
         break;
       }
       case "restore": {
         const opp = company.opportunity;
         if (!opp) break;
-        // A lead that was only skipped or snoozed goes back to the feed.
+        // A lead that was only skipped goes back to the feed.
         if (!opp.savedAt && opp._count.outreach === 0) {
           await db.opportunity.delete({ where: { id: opp.id } });
         } else {
           await db.opportunity.update({
             where: { id: opp.id },
-            data: { skippedReason: null, snoozedUntil: null },
+            data: { skippedReason: null },
           });
         }
         break;
       }
       default:
-        throw new InputError("action must be save, skip, snooze, or restore");
+        throw new InputError("action must be save, skip, or restore");
     }
     return Response.json({ ok: true });
   });

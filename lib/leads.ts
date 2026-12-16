@@ -3,9 +3,9 @@ import { PROVIDERS } from "@/lib/collectors/boards";
 import type { Db } from "@/lib/db";
 import { formatLocation } from "@/lib/formd/match";
 import { looksLikeFundName } from "@/lib/formd/filters";
-import { badgeFor, bestRole, nudgesFrom, scoreLead, type LeadFacts, type SkipNudges } from "@/lib/scoring";
+import { badgeFor, nudgesFrom, scoreLead, type LeadFacts, type SkipNudges } from "@/lib/scoring";
 import type { SearchProfile } from "@/lib/search-profile";
-import { matchingTitle, matchTitle, whoToContact } from "@/lib/titles";
+import { matchingTitle, matchTitle } from "@/lib/titles";
 import type {
   CompanySummary,
   FitScore,
@@ -17,6 +17,7 @@ import type {
   TrackerRow,
   TriageState,
 } from "@/lib/types";
+import { STATUS_LABELS } from "@/lib/types";
 
 // Builds what the feed, Today, tracker, and company page show from the
 // company model. Unsaved leads are scored live against the profile; saved
@@ -145,25 +146,10 @@ function toRole(s: SignalRow): RoleSummary {
   };
 }
 
-export function triageState(
-  opp: LeadCompany["opportunity"],
-  now = new Date(),
-): LeadRow["triage"] {
-  const snoozed = opp?.snoozedUntil && opp.snoozedUntil > now ? opp.snoozedUntil : null;
-  const state: TriageState = !opp
-    ? "new"
-    : opp.skippedReason
-      ? "skipped"
-      : snoozed
-        ? "snoozed"
-        : opp.savedAt
-          ? "saved"
-          : "new"; // a snooze that has run out
-  return {
-    state,
-    skippedReason: opp?.skippedReason ?? null,
-    snoozedUntil: iso(snoozed),
-  };
+export function triageState(opp: LeadCompany["opportunity"]): LeadRow["triage"] {
+  // Snoozing was removed; an old snooze no longer hides a lead.
+  const state: TriageState = !opp ? "new" : opp.skippedReason ? "skipped" : opp.savedAt ? "saved" : "new";
+  return { state, skippedReason: opp?.skippedReason ?? null };
 }
 
 type RowOptions = { since?: Date | null; nudges?: SkipNudges; full?: boolean; now?: Date };
@@ -174,7 +160,7 @@ export function toLeadRow(c: LeadCompany, profile: SearchProfile, options: RowOp
   const open = signals.filter(isOpenRole);
   const matching = open.filter((s) => matchTitle(s.title, profile).ok);
   const fit = scoreLead(leadFacts(c, signals), profile, options.nudges);
-  const triage = triageState(c.opportunity, now);
+  const triage = triageState(c.opportunity);
   const funded = signals.some(
     (s) => (s.type === "formd" || s.type === "funding") && daysAgo(when(s), now) <= FUNDED_WINDOW_DAYS,
   );
@@ -267,7 +253,12 @@ export async function loadLeads(db: Db, profile: SearchProfile) {
 const TODAY_SESSION_MS = 30 * 60_000;
 const FIRST_VISIT_LOOKBACK_MS = 7 * DAY;
 const TODAY_LEADS = 3;
-const TODAY_CONTACTS = 4;
+const TODAY_REMINDERS = 5;
+const TODAY_ACTIVITY = 12;
+// A saved or applied-to company with no message after this long gets a nudge.
+const NUDGE_AFTER_DAYS = 3;
+// Older saves and applications don't nudge; they'd bury this week's.
+const NUDGE_WINDOW_DAYS = 30;
 
 /** Moves Today's "since" forward when a new visit starts (30+ minutes after the last). */
 async function todaySince(db: Db, now: Date) {
@@ -281,55 +272,214 @@ async function todaySince(db: Db, now: Date) {
     update: { lastTodayVisitAt: now, todaySince: since },
     create: { id: 1, lastTodayVisitAt: now, todaySince: since },
   });
-  return since;
+  return { since, lastDiscoverAt: state?.lastDiscoverAt ?? null };
 }
 
-export type TodayContact = {
+/** Something on Today that asks for a next step. */
+export type TodayReminder = {
   company: CompanySummary;
   opportunityId: string;
   roleTitle: string | null;
-  // The best person on file, or null when the user still has to find one.
-  contact: { id: string; name: string; title: string | null; email: string | null; emailStatus: string } | null;
-  lookFor: string[];
-  signal: SignalItem | null;
-};
-
-export type TodayFollowUp = {
-  company: CompanySummary;
-  opportunityId: string;
-  roleTitle: string | null;
-  // The message being followed up on; null for a follow-up set after applying.
+  // message: a note with no reply. applied / saved: no note sent yet.
+  kind: "message" | "applied" | "saved";
   outreachId: string | null;
   contact: { id: string; name: string; email: string | null } | null;
-  lastSentAt: string | null;
-  dueAt: string;
+  // When they sent the note, applied, or saved.
+  since: string | null;
 };
 
+/** One thing that happened in the last week, newest first. */
+export type TodayActivity = {
+  key: string;
+  at: string;
+  company: { id: string; name: string };
+  kind: "saved" | "applied" | "message" | "reply" | "status" | "roles" | "news";
+  text: string;
+};
+
+export type WeekSummary = { saved: number; applied: number; messages: number; replies: number };
+
+const contactSelect = { select: { id: true, name: true, email: true } } as const;
+
+/** Reminders: notes with no reply that are due, then saved or applied-to companies nobody has heard from. */
+async function loadReminders(db: Db, now: Date) {
+  const nudgeBefore = new Date(now.getTime() - NUDGE_AFTER_DAYS * DAY);
+  const nudgeAfter = new Date(now.getTime() - NUDGE_WINDOW_DAYS * DAY);
+  const [dueOutreach, quiet] = await Promise.all([
+    db.outreachRecord.findMany({
+      where: { nextFollowUpAt: { lte: now }, responseAt: null, opportunity: { skippedReason: null } },
+      include: { opportunity: { include: { company: true } }, contact: contactSelect },
+      orderBy: { nextFollowUpAt: "asc" },
+    }),
+    db.opportunity.findMany({
+      where: {
+        savedAt: { not: null },
+        skippedReason: null,
+        status: { in: ["found", "applied"] },
+        outreach: { none: {} },
+        OR: [
+          { followUpAt: { lte: now } },
+          { followUpAt: null, dateApplied: { lte: nudgeBefore, gte: nudgeAfter } },
+          { followUpAt: null, dateApplied: null, savedAt: { lte: nudgeBefore, gte: nudgeAfter } },
+        ],
+      },
+      include: { company: true },
+      orderBy: [{ fitScore: { sort: "desc", nulls: "last" } }, { savedAt: "desc" }],
+    }),
+  ]);
+  const reminders: TodayReminder[] = [
+    ...dueOutreach.map((r) => ({
+      company: summarizeCompany(r.opportunity.company),
+      opportunityId: r.opportunityId,
+      roleTitle: r.opportunity.roleTitle,
+      kind: "message" as const,
+      outreachId: r.id,
+      contact: r.contact,
+      since: r.sentAt.toISOString(),
+    })),
+    ...quiet.map((o) => ({
+      company: summarizeCompany(o.company),
+      opportunityId: o.id,
+      roleTitle: o.roleTitle,
+      kind: o.dateApplied ? ("applied" as const) : ("saved" as const),
+      outreachId: null,
+      contact: null,
+      since: iso(o.dateApplied ?? o.savedAt),
+    })),
+  ];
+  return { reminders: reminders.slice(0, TODAY_REMINDERS), moreReminders: Math.max(0, reminders.length - TODAY_REMINDERS) };
+}
+
+/** What happened in the last week: their own steps, then news and new roles at saved companies. */
+async function loadActivity(db: Db, profile: SearchProfile, now: Date) {
+  const weekAgo = new Date(now.getTime() - 7 * DAY);
+  const [opps, messages, statusChanges, signals] = await Promise.all([
+    db.opportunity.findMany({
+      where: { skippedReason: null, OR: [{ savedAt: { gte: weekAgo } }, { dateApplied: { gte: weekAgo } }] },
+      include: { company: { select: { id: true, name: true } } },
+    }),
+    db.outreachRecord.findMany({
+      where: { OR: [{ sentAt: { gte: weekAgo } }, { responseAt: { gte: weekAgo } }] },
+      include: { opportunity: { include: { company: { select: { id: true, name: true } } } }, contact: contactSelect },
+    }),
+    db.activity.findMany({
+      where: { createdAt: { gte: weekAgo } },
+      include: { company: { select: { id: true, name: true, opportunity: { select: { dateApplied: true } } } } },
+    }),
+    db.signal.findMany({
+      where: {
+        foundAt: { gte: weekAgo },
+        closedAt: null,
+        type: { in: ["board_posting", "hn_hiring", "funding", "leadership"] },
+        company: { opportunity: { savedAt: { not: null }, skippedReason: null } },
+      },
+      include: { company: { select: { id: true, name: true, opportunity: { select: { savedAt: true } } } } },
+    }),
+  ]);
+
+  const items: TodayActivity[] = [];
+  const summary: WeekSummary = { saved: 0, applied: 0, messages: 0, replies: 0 };
+  const at = (d: Date) => d.toISOString();
+
+  for (const o of opps) {
+    // "I just applied" saves and applies at once; show only the application.
+    const savedWithApply = o.savedAt && o.dateApplied && Math.abs(o.dateApplied.getTime() - o.savedAt.getTime()) < 60_000;
+    if (o.savedAt && o.savedAt >= weekAgo && !savedWithApply) {
+      summary.saved++;
+      items.push({ key: `saved-${o.id}`, at: at(o.savedAt), company: o.company, kind: "saved", text: `You saved ${o.company.name}` });
+    }
+    if (o.dateApplied && o.dateApplied >= weekAgo) {
+      summary.applied++;
+      const role = o.roleTitle && !/^tbd\b/i.test(o.roleTitle) ? ` for ${o.roleTitle}` : "";
+      items.push({
+        key: `applied-${o.id}`,
+        at: at(o.dateApplied),
+        company: o.company,
+        kind: "applied",
+        text: `You applied${role} at ${o.company.name}`,
+      });
+    }
+  }
+  for (const r of messages) {
+    const company = r.opportunity.company;
+    const who = r.contact ? `${r.contact.name} at ${company.name}` : company.name;
+    if (r.sentAt >= weekAgo) {
+      summary.messages++;
+      items.push({
+        key: `message-${r.id}`,
+        at: at(r.sentAt),
+        company,
+        kind: "message",
+        text: r.note === "Follow-up" ? `You followed up with ${who}` : `You wrote to ${who}`,
+      });
+    }
+    if (r.responseAt && r.responseAt >= weekAgo) {
+      summary.replies++;
+      items.push({ key: `reply-${r.id}`, at: at(r.responseAt), company, kind: "reply", text: `${who} replied` });
+    }
+  }
+  for (const a of statusChanges) {
+    // An application already shows as "You applied".
+    const applied = a.company.opportunity?.dateApplied;
+    if (a.status === "applied" && applied && Math.abs(applied.getTime() - a.createdAt.getTime()) < 60_000) continue;
+    const company = { id: a.company.id, name: a.company.name };
+    items.push({
+      key: `status-${a.id}`,
+      at: at(a.createdAt),
+      company,
+      kind: "status",
+      text: `You marked ${company.name} as ${STATUS_LABELS[a.status]}`,
+    });
+  }
+
+  // News and new roles found after the company was saved. Roles are grouped per company.
+  const roles = new Map<string, { company: { id: string; name: string }; titles: string[]; at: Date }>();
+  for (const s of signals) {
+    const savedAt = s.company.opportunity?.savedAt;
+    if (!savedAt || s.foundAt <= savedAt) continue;
+    const company = { id: s.company.id, name: s.company.name };
+    if (isRoleSignal(s)) {
+      if (!matchingTitle(s.title, profile)) continue;
+      const entry = roles.get(company.id) ?? { company, titles: [], at: s.foundAt };
+      entry.titles.push(s.title);
+      if (s.foundAt > entry.at) entry.at = s.foundAt;
+      roles.set(company.id, entry);
+    } else {
+      items.push({ key: `news-${s.id}`, at: at(s.foundAt), company, kind: "news", text: `News about ${company.name}: ${s.title}` });
+    }
+  }
+  for (const r of roles.values()) {
+    items.push({
+      key: `roles-${r.company.id}`,
+      at: at(r.at),
+      company: r.company,
+      kind: "roles",
+      text:
+        r.titles.length === 1
+          ? `${r.company.name} posted a new role that matches: ${r.titles[0]}`
+          : `${r.company.name} posted ${r.titles.length} new roles that match your search`,
+    });
+  }
+
+  items.sort((a, b) => b.at.localeCompare(a.at));
+  return { activity: items.slice(0, TODAY_ACTIVITY), moreActivity: Math.max(0, items.length - TODAY_ACTIVITY), week: summary };
+}
+
 /**
- * Today, in order: the best new leads, people to contact at saved companies
- * that haven't been contacted yet, and follow-ups that are due. Each item
- * leaves the list once it's handled, so an empty Today means done.
+ * Today, in order: the best new leads, then "This week": reminders that ask
+ * for a next step, and what happened in the last seven days.
  */
 export async function loadToday(db: Db, profile: SearchProfile) {
   const now = new Date();
-  const since = await todaySince(db, now);
+  const { since, lastDiscoverAt } = await todaySince(db, now);
   const nudges = await loadNudges(db);
 
-  // Best new leads: untriaged, found since the last visit (or this week).
+  // Best new leads: untriaged, found since the last visit (or the last two days).
   const recent = new Date(Math.min(since.getTime(), now.getTime() - 2 * DAY));
   const fresh = await db.company.findMany({
     where: {
       signals: { some: { foundAt: { gt: recent } } },
-      OR: [
-        { opportunity: null },
-        {
-          opportunity: {
-            savedAt: null,
-            skippedReason: null,
-            OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }],
-          },
-        },
-      ],
+      OR: [{ opportunity: null }, { opportunity: { savedAt: null, skippedReason: null } }],
     },
     include: leadInclude,
   });
@@ -339,88 +489,15 @@ export async function loadToday(db: Db, profile: SearchProfile) {
     .filter((r) => !r.stale && new Date(r.latestFoundAt) > recent)
     .sort(byFit);
 
-  // Saved companies with no outreach yet.
-  const toContact = await db.opportunity.findMany({
-    where: {
-      savedAt: { not: null },
-      skippedReason: null,
-      outreach: { none: {} },
-      status: { in: ["found", "applied"] },
-      AND: [
-        { OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] },
-        // A follow-up that's due already lists this company below.
-        { OR: [{ followUpAt: null }, { followUpAt: { gt: now } }] },
-      ],
-    },
-    include: {
-      company: {
-        include: { signals: { orderBy: { foundAt: "desc" } }, contacts: { orderBy: { createdAt: "asc" } } },
-      },
-    },
-    orderBy: [{ fitScore: { sort: "desc", nulls: "last" } }, { savedAt: "desc" }],
-    take: TODAY_CONTACTS,
-  });
-  const contacts: TodayContact[] = toContact.map((o) => {
-    const role = o.roleTitle ?? bestRole(o.company.signals.filter(isOpenRole), profile)?.title ?? null;
-    const look = whoToContact(role, profile);
-    // Prefer someone whose title is one the mapping suggests, then anyone with an email.
-    const ranked = [...o.company.contacts].sort((a, b) => rank(b) - rank(a));
-    function rank(c: (typeof o.company.contacts)[number]) {
-      const t = c.title?.toLowerCase() ?? "";
-      return (look.titles.some((x) => t.includes(x.toLowerCase())) ? 2 : 0) + (c.email ? 1 : 0);
-    }
-    const c = ranked[0] ?? null;
-    const signal = o.company.signals.find((s) => isOpenRole(s) && s.title === role) ?? o.company.signals[0];
-    return {
-      company: summarizeCompany(o.company),
-      opportunityId: o.id,
-      roleTitle: role,
-      contact: c && { id: c.id, name: c.name, title: c.title, email: c.email, emailStatus: c.emailStatus },
-      lookFor: look.titles.slice(0, 4),
-      signal: signal ? toSignalItem(signal, profile) : null,
-    };
-  });
-
-  // Follow-ups due: messages with no reply, and follow-ups set after applying.
-  const [dueOutreach, dueApplied] = await Promise.all([
-    db.outreachRecord.findMany({
-      where: { nextFollowUpAt: { lte: now }, responseAt: null, opportunity: { skippedReason: null } },
-      include: { opportunity: { include: { company: true } }, contact: true },
-      orderBy: { nextFollowUpAt: "asc" },
-    }),
-    db.opportunity.findMany({
-      where: { followUpAt: { lte: now }, skippedReason: null },
-      include: { company: true },
-      orderBy: { followUpAt: "asc" },
-    }),
-  ]);
-  const followUps: TodayFollowUp[] = [
-    ...dueOutreach.map((r) => ({
-      company: summarizeCompany(r.opportunity.company),
-      opportunityId: r.opportunityId,
-      roleTitle: r.opportunity.roleTitle,
-      outreachId: r.id,
-      contact: r.contact && { id: r.contact.id, name: r.contact.name, email: r.contact.email },
-      lastSentAt: r.sentAt.toISOString(),
-      dueAt: r.nextFollowUpAt!.toISOString(),
-    })),
-    ...dueApplied.map((o) => ({
-      company: summarizeCompany(o.company),
-      opportunityId: o.id,
-      roleTitle: o.roleTitle,
-      outreachId: null,
-      contact: null,
-      lastSentAt: iso(o.dateApplied),
-      dueAt: o.followUpAt!.toISOString(),
-    })),
-  ].sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+  const [reminders, activity] = await Promise.all([loadReminders(db, now), loadActivity(db, profile, now)]);
 
   return {
     since: since.toISOString(),
+    lastDiscoverAt: iso(lastDiscoverAt),
     newLeads: newLeads.slice(0, TODAY_LEADS),
     moreNewLeads: Math.max(0, newLeads.length - TODAY_LEADS),
-    contacts,
-    followUps,
+    ...reminders,
+    ...activity,
   };
 }
 
@@ -497,7 +574,25 @@ export function toTrackerRow(o: TrackerOpp): TrackerRow {
     outreachCount: o.outreach.length,
     lastOutreachAt: iso(o.outreach[0]?.sentAt),
     nextFollowUpAt: iso(pending[0]),
+    lastUpdate: lastUpdate(o),
   };
+}
+
+/** The most recent thing that happened on a tracked company, for the Outreach page. */
+function lastUpdate(o: TrackerOpp): TrackerRow["lastUpdate"] {
+  const events: { at: Date | null; text: string }[] = [
+    { at: o.savedAt, text: "Saved" },
+    { at: o.dateApplied, text: "Applied" },
+    { at: o.statusChangedAt, text: STATUS_LABELS[o.status] },
+    ...o.outreach.flatMap((r) => [
+      { at: r.sentAt, text: r.note === "Follow-up" ? "Followed up" : "Message sent" },
+      { at: r.responseAt, text: "Got a reply" },
+    ]),
+  ];
+  const latest = events
+    .filter((e): e is { at: Date; text: string } => !!e.at)
+    .sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+  return latest ? { at: latest.at.toISOString(), text: latest.text } : null;
 }
 
 /**

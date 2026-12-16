@@ -12,7 +12,7 @@
     "formd:scan": "tsx scripts/formd-scan.ts",
     "db:import": "tsx scripts/import-sqlite.ts",
     "db:local": "prisma dev --detach --name job-search-tool",
-    "db:deploy": "prisma migrate deploy && PRISMA_SCHEMA=demo prisma migrate deploy",
+    "db:deploy": "node scripts/clear-failed-migration.mjs && prisma migrate deploy && PRISMA_SCHEMA=demo prisma migrate deploy",
     "vercel-build": "npm run db:deploy && next build"
   },
   "dependencies": {
