@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Geist_Mono, Inter } from "next/font/google";
 import { Providers } from "./providers";
-import { FeedbackButton } from "@/components/feedback-button";
-import { SiteNav } from "@/components/site-nav";
+import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
 const inter = Inter({
@@ -10,11 +9,11 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
-// Headings only.
+// Headings only (800 is for the landing page).
 const bricolage = Bricolage_Grotesque({
   variable: "--font-display",
   subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: ["600", "700", "800"],
 });
 
 const geistMono = Geist_Mono({
@@ -35,11 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-background font-sans text-foreground">
         <Providers>
-          <SiteNav />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-            {children}
-          </main>
-          <FeedbackButton />
+          <AppShell>{children}</AppShell>
         </Providers>
       </body>
     </html>

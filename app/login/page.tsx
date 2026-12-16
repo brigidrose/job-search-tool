@@ -18,7 +18,7 @@ export default function LoginPage() {
     setError(null);
     const password = String(new FormData(event.currentTarget).get("password") ?? "");
     signIn.mutate(password, {
-      onSuccess: () => router.push("/"),
+      onSuccess: () => router.push("/today"),
       onError: (err) => setError(err.message),
     });
   }

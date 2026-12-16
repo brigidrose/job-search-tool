@@ -20,13 +20,14 @@ With no `APP_PASSWORD` set, local development skips sign-in and shows your own d
 
 | Route | What it's for |
 | --- | --- |
-| `/today` (home) | Leads and what to do next on one page. Left: the date, when ScoutReach last checked for leads with Check now (and where leads come from), then every lead to review, grouped Strong fit and Good fit with weaker matches behind a button. Each lead shows its best role, one line of basics and why now, "Why this fit" on request, and Save or Skip; saving moves it to Outreach. Tabs (To review, Skipped, Older), search, filters, and an "Add a lead" menu (I applied somewhere, watch a company's job board, add a company by hand). Right: To do (notes with no reply, and saved or applied-to companies nobody has heard from after 3 days) and Recent activity, each row opening the company or Outreach. |
+| `/` | Landing page for visitors: what ScoutReach does, an animated radar that turns public signals into a lead, a clickable hiring timeline, how it works, and links to the demo and the code. |
+| `/today` (app home) | Leads and what to do next on one page. Left: the date, when ScoutReach last checked for leads with Check now (and where leads come from), then every lead to review, grouped Strong fit and Good fit with weaker matches behind a button. Each lead shows its best role, one line of basics and why now, "Why this fit" on request, and Save or Skip; saving moves it to Outreach. Tabs (To review, Skipped, Older), search, filters, and an "Add a lead" menu (I applied somewhere, watch a company's job board, add a company by hand). Right: To do (notes with no reply, and saved or applied-to companies nobody has heard from after 3 days) and Recent activity, each row opening the company or Outreach. |
 | `/leads` | Redirects to `/today`, where leads now live. |
 | `/companies/[id]` | One company: signals, matching roles with other and closed roles folded away, the job board, who to contact (LinkedIn searches by title), contacts, outreach composer, tracker, history, Form D principals, and research. |
 | `/outreach` | The tracker: saved companies with status and last update (the latest save, application, status change, message or reply). CSV export. |
 | `/templates` | Template editor and library, previewed with a tracked company's real data. |
 | `/settings/profile` | Titles, seniority, never-show words, who hires for your roles, industries, geography, stage, salary. |
-| `/about` | Case study for visitors, linked from the demo banner. |
+| `/about` | Redirects to `/`. |
 | `/feedback` | Owner only: notes left with the Feedback button (bottom right of every page). Mark them done, or copy the open ones as text to paste into a chat with Claude. |
 
 Old addresses redirect: `/` → Today, `/signals` and `/form-d` → Leads, `/opportunities/[id]` → that company's page.
